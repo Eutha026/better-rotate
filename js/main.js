@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.5';
+  var APP_VERSION = '1.0.6';
 
   var cep = window.__adobe_cep__ || null;
 
