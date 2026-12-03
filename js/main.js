@@ -635,7 +635,7 @@
     liveTimer = setTimeout(function () {
       liveTimer = null;
       var n = curCount(), step = curStep();
-      if (n < 2 || !isFinite(step)) return;
+      if (n < 2 || !isFinite(step) || Math.abs(step) < 1e-6) return;
       var p = state.pivot;
       evalJs('BR_live(' + step + ',' + n + ',' + (p.x + state.ox) + ',' + (p.y + state.oy) + ')',
         function (raw) {
@@ -772,7 +772,9 @@
     el.save.disabled = renaming ? false : !dirty;
     el.save.title = renaming ? '给当前预设改名' : (dirty ? '把当前角度/份数存成预设' : '当前预设的参数没有改动，不需要保存');
     if (el.presets) {
-      setVert(el.presets, state.preset || '浏览预设');
+      var shown = state.preset || '浏览预设';
+      if (shown.length > 6) shown = shown.slice(0, 6) + '…';
+      setVert(el.presets, shown);
       el.presets.title = state.preset ? ('当前预设：' + state.preset + '（点击浏览）') : '浏览 / 选择预设';
     }
     if (el.pCount) el.pCount.textContent = String(loadPresets().length);
