@@ -3,10 +3,10 @@
   "name": "更好的旋转",
   "host": "ILST",
   "minHostVersion": "24.0",
-  "zip": "https://github.com/Eutha026/better-rotate/releases/latest/download/better-rotate-1.0.0.zip",
+  "zip": "https://github.com/Eutha026/better-rotate/releases/latest/download/better-rotate-1.0.6.zip",
   "zipFallback": "",
-  "sha256": "",
-  "size": 0,
+  "sha256": "ce1770683c647062d71fdf09267074756656c054a01bbe17909a1f488f0f298d",
+  "size": 34210,
   "pubDate": "2026-12-04",
   "notes": "首个公开版：锚点取点、矢量预览、画布实时副本、预设栏、撤销一步",
   "homepage": "https://github.com/Eutha026/better-rotate"
