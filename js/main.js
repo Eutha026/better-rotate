@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.0.1';
 
   var cep = window.__adobe_cep__ || null;
 
@@ -969,7 +969,7 @@
       if (pendingMeta) doUpdate(pendingMeta);
       else doCheck(false);
     });
-    if (Upd && Upd.NODE) setTimeout(function () { doCheck(true); }, 1500);
+    /* 不自动联网：只有用户点「检查更新」时才发请求 */
   }
 
   function init() {
