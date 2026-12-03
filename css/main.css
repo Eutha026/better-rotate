@@ -125,13 +125,14 @@ body.resizing #cv{opacity:0}
 
 .stagefoot{
   position:absolute; left:8px; right:8px; bottom:5px;
-  display:flex; align-items:center; gap:7px; z-index:3;
+  display:flex; flex-direction:column; gap:3px; z-index:3;
   pointer-events:none;
 }
-.stagefoot .ver{color:#6f7378; font-size:10px; letter-spacing:.3px;}
-.stagefoot .upd-msg{flex:0 1 auto; font-size:10px; max-width:42%;}
-.stagefoot #btn-upd{font-size:10px; padding:2px 8px; pointer-events:auto;}
-.stagefoot .zoom{pointer-events:auto;}
+.sfrow{display:flex; align-items:center; gap:7px;}
+.sfrow .ver{color:#6f7378; font-size:10px; letter-spacing:.3px;}
+.sfrow .upd-msg{flex:0 1 auto; font-size:10px; max-width:46%;}
+.sfrow #btn-upd{font-size:10px; padding:2px 8px; margin-left:auto; pointer-events:auto;}
+.sfrow .zoom{pointer-events:auto;}
 
 input, textarea { -webkit-user-select:text; user-select:text; }
 
@@ -203,7 +204,7 @@ button.pname:hover{color:#9cc6ff; text-decoration:underline;}
 button.mini.ghost{background:#2f2f2f; color:#c9a0a0; border-color:#4a3a3a;}
 button.mini.ghost:hover{background:#3a2f2f;}
 .empty{color:#8b8b8b; font-size:11px; padding:8px 2px;}
-.dfoot{margin-top:auto; padding:4px 8px 6px; color:#6f7378; font-size:10px; border-top:1px solid var(--line);}
+.dfoot{margin-top:auto;}
 
 /* 面板太窄时：预设栏整块接管（避免左右都挤成一条） */
 @media (max-width: 560px){
