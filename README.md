@@ -4,7 +4,7 @@ Adobe Illustrator 的旋转增强面板：**绕任意锚点旋转并复制**，�
 
 > By Eutha & 大肥鱼施工队
 
-![版本](https://img.shields.io/badge/version-1.0.7-blue)
+![版本](https://img.shields.io/badge/version-1.0.8-blue)
 
 ---
 

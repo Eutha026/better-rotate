@@ -25,10 +25,12 @@
   var BRUpdate = {
     NODE: !!node,
     endpoints: [
-      /* 第 1 个源是「Release 资产」：github.com 主机，302 到 objects.githubusercontent，
-         国内可直连性最好；Release 里同时上传 version.json，发版即同步。
-         第 2/3 个源是仓库里的 version.json（/raw/ 会 302 到 raw.githubusercontent）。
-         jsDelivr 对分支有长缓存（曾把清单缓存成两周前的旧版本），已弃用。 */
+      /* 1) jsDelivr 的「@latest」指向最新标签：每次发版路径就变，不会被长缓存；
+            实测这里 200/2.5s，是唯一在国内能直连的源。
+         2) Release 资产：github.com 主机，国内可直连性一般（302 到 objects.githubusercontent）。
+         3) 仓库清单：/raw/ 再跳 raw.githubusercontent。
+         @main 分支路径曾被 jsDelivr 缓存成两周前的旧版本，永远不要再用。 */
+      'https://cdn.jsdelivr.net/gh/Eutha026/better-rotate@latest/version.json',
       'https://github.com/Eutha026/better-rotate/releases/latest/download/version.json',
       'https://github.com/Eutha026/better-rotate/raw/main/version.json',
       'https://raw.githubusercontent.com/Eutha026/better-rotate/main/version.json'
