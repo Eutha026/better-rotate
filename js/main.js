@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.2';
+  var APP_VERSION = '1.0.3';
 
   var cep = window.__adobe_cep__ || null;
 
@@ -241,6 +241,40 @@
     paintVectorItems(d.items, 1, 0);
   }
 
+  /* 九个磁吸点：中心 + 四边中点 + 四角（文档坐标） */
+  function magnetPoints(d) {
+    if (!d) return [];
+    var cx = (d.l + d.r) / 2, cy = (d.t + d.b) / 2;
+    return [
+      [d.l, d.t], [cx, d.t], [d.r, d.t],
+      [d.l, cy], [cx, cy], [d.r, cy],
+      [d.l, d.b], [cx, d.b], [d.r, d.b]
+    ];
+  }
+
+  function nearestSnap(d, u, v) {
+    var mags = magnetPoints(d), i, q, dx, dy, dist;
+    var best = null, bestDist = 17;
+    for (i = 0; i < mags.length; i++) {
+      q = docToPx(mags[i][0], mags[i][1]);
+      dx = q.u - u; dy = q.v - v; dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = { x: mags[i][0], y: mags[i][1], kind: 'mag', idx: i };
+      }
+    }
+    var aa = d.anchors || [];
+    for (i = 0; i < aa.length; i++) {
+      q = docToPx(aa[i][0], aa[i][1]);
+      dx = q.u - u; dy = q.v - v; dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist <= 12 && dist < bestDist) {
+        bestDist = dist;
+        best = { x: aa[i][0], y: aa[i][1], kind: 'anchor', idx: i };
+      }
+    }
+    return best;
+  }
+
   /* ---------- 绘制 ---------- */
   function draw() {
     if (!cv) return;
@@ -259,6 +293,31 @@
     var aa = d.anchors || [];
 
     paintContent(n, step);
+
+    /* 九个磁吸点：默认天蓝，被选为圆心时浅蓝 */
+    var mags = magnetPoints(d);
+    for (var mi = 0; mi < mags.length; mi++) {
+      var mq = docToPx(mags[mi][0], mags[mi][1]);
+      var onPivotMag = !state.pivotFree && state.pivot &&
+        Math.abs(mags[mi][0] - state.pivot.x) < 0.01 &&
+        Math.abs(mags[mi][1] - state.pivot.y) < 0.01;
+      var hoverMag = (mi === state.hoverMag);
+      var mr = onPivotMag ? 7 : (hoverMag ? 6.5 : 5);
+      ctx.beginPath();
+      ctx.arc(mq.u, mq.v, mr, 0, Math.PI * 2);
+      ctx.fillStyle = onPivotMag ? '#bfe8ff' : (hoverMag ? '#8fd4ff' : '#4fb3e8');
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#0d1620';
+      ctx.stroke();
+      if (onPivotMag) {
+        ctx.beginPath();
+        ctx.arc(mq.u, mq.v, 12.5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(191,232,255,.7)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+    }
 
     /* 定界框（伪选择框） */
     var tl = docToPx(d.l, d.t), br = docToPx(d.r, d.b);
@@ -445,13 +504,17 @@
       state.view.px = drag.px0 + (p.u - drag.u0);
       state.view.py = drag.py0 + (p.v - drag.v0);
       state.hover = -1;
+      state.hoverMag = -1;
       draw();
       return;
     }
-    var idx = spaceDown ? -1 : nearestAnchor(d, p.u, p.v, 13);
-    if (idx !== state.hover) {
+    var snap = spaceDown ? null : nearestSnap(d, p.u, p.v);
+    var idx = (snap && snap.kind === 'anchor') ? snap.idx : -1;
+    var midx = (snap && snap.kind === 'mag') ? snap.idx : -1;
+    if (idx !== state.hover || midx !== state.hoverMag) {
       state.hover = idx;
-      cv.style.cursor = idx >= 0 ? 'pointer' : baseCursor();
+      state.hoverMag = midx;
+      cv.style.cursor = snap ? 'pointer' : baseCursor();
       draw();
     }
   }
@@ -530,18 +593,18 @@
   function pickPivot(pos, alt) {
     var d = state.d;
     if (!d) { toast('先选中对象，再点「刷新选区」'); return; }
-    var idx = nearestAnchor(d, pos.u, pos.v, 14);
-    if (idx >= 0 && !alt) {
-      var a = d.anchors[idx];
-      state.pivot = { x: a[0], y: a[1] };
+    var snap = alt ? null : nearestSnap(d, pos.u, pos.v);
+    if (snap) {
+      state.pivot = { x: snap.x, y: snap.y };
       state.pivotFree = false;
       state.snapAt = Date.now();
-      toast('已吸附到锚点 ' + round(a[0]) + ', ' + round(a[1]));
+      toast((snap.kind === 'mag' ? '已吸附到对象' : '已吸附到锚点 ') + ' ' + round(snap.x) + ', ' + round(snap.y));
     } else {
       state.pivot = pxToDoc(pos.u, pos.v);
       state.pivotFree = true;
     }
     state.hover = -1;
+    state.hoverMag = -1;
     cv.style.cursor = baseCursor();
     pivotLabel();
     draw();
@@ -890,7 +953,7 @@
     el.angle.disabled = el.uniform.checked;
     el.uniformTip.textContent = el.uniform.checked
       ? ('自动 ' + round(360 / curCount()) + '°')
-      : '';
+      : '含原对象';
     refreshPresetUI();
   }
 

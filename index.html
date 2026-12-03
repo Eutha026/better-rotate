@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>更好的旋转</title>
-<link rel="stylesheet" href="css/main.css?v=1.0.2">
+<link rel="stylesheet" href="css/main.css?v=1.0.3">
 </head>
 <body>
   <div id="main">
@@ -20,16 +20,15 @@
       </div>
       <section id="stage">
       <canvas id="cv"></canvas>
+      <div class="stagehint" title="Ctrl+0 适应窗口 · Ctrl+1 100%">空格+拖动平移 · 滚轮上下 · Alt+滚轮缩放</div>
       <div id="hint" class="hint">先在画布上选中对象</div>
       <div id="zoom" class="zoom" title="双击画布 / Ctrl+0 回到「适应窗口」">100%</div>
       <div class="sig">By Eutha &amp; 大肥鱼施工队 · ver 1.0</div>
       </section>
     </div>
 
-    <div class="vhint" title="Ctrl+0 适应窗口 · Ctrl+1 100%">空格+拖动平移 · 滚轮上下 · Alt+滚轮缩放</div>
-
     <div class="upd">
-      <span id="ver" class="ver">v1.0.2</span>
+      <span id="ver" class="ver">v1.0.3</span>
       <button id="btn-upd" class="mini ghost" title="检查更新">检查更新</button>
       <span id="updMsg" class="upd-msg"></span>
     </div>
@@ -37,8 +36,10 @@
     <section class="panel">
       <div class="row">
         <label>中心</label>
-        <span id="pivotMode" class="badge none">—</span>
+        <span id="pivotMode" class="badge none" hidden>—</span>
         <button id="btn-center" class="mini" title="回到几何中心">居中</button>
+        <span class="grow"></span>
+        <label class="chk"><input id="uniform" type="checkbox">均匀分布</label>
       </div>
       <div class="row">
         <label>角度</label>
@@ -50,11 +51,7 @@
         <label>份数</label>
         <input id="count" class="num" type="text" inputmode="numeric" value="6">
         <span class="unit">份</span>
-        <span class="tip">含原对象</span>
-      </div>
-      <div class="row">
-        <label class="chk"><input id="uniform" type="checkbox"> 均匀分布</label>
-        <span id="uniformTip" class="tip"></span>
+        <span id="uniformTip" class="tip">含原对象</span>
       </div>
     </section>
 
@@ -85,7 +82,7 @@
   </div>
 
   <div id="toast" class="toast"></div>
-  <script src="js/update.js?v=1.0.2"></script>
-  <script src="js/main.js?v=1.0.2"></script>
+  <script src="js/update.js?v=1.0.3"></script>
+  <script src="js/main.js?v=1.0.3"></script>
 </body>
 </html>
