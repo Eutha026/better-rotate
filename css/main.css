@@ -1,0 +1,103 @@
+:root{
+  --bg:#232323; --bg2:#2b2b2b; --bg3:#333; --line:#3d3d3d;
+  --fg:#d8d8d8; --fg2:#9a9a9a; --accent:#3f8cff; --warn:#ffb454;
+}
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  margin:0; height:100%; display:flex; flex-direction:column;
+  background:var(--bg); color:var(--fg);
+  font:12px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif;
+  -webkit-user-select:none; user-select:none; overflow:hidden;
+}
+header{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:6px 8px; border-bottom:1px solid var(--line); background:var(--bg2);
+}
+.brand{display:flex; align-items:center; gap:6px; font-weight:600; font-size:11px; line-height:1.25;}
+.brand .name{white-space:normal;}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent);display:inline-block;}
+button{
+  font:inherit; color:var(--fg); background:var(--bg3); border:1px solid var(--line);
+  border-radius:4px; padding:3px 9px; cursor:pointer;
+}
+button:hover{background:#3f3f3f; border-color:#4d4d4d;}
+button:active{transform:translateY(1px);}
+button.primary{background:#2d5fa8; border-color:#3f7bd0;}
+button.primary:hover{background:#356aba;}
+button.mini{padding:1px 6px; font-size:11px;}
+
+#stage{position:relative; margin:8px; border:1px solid var(--line); border-radius:4px; background:#1b1b1b; overflow:hidden; flex:0 0 auto;}
+#cv{display:block; width:100%; height:auto; cursor:crosshair;}
+.hint{
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  color:#777; pointer-events:none; font-size:12px;
+}
+.info{padding:0 10px 4px; color:var(--fg2); font-size:11px;}
+
+.panel{padding:6px 10px; border-top:1px solid var(--line);}
+.row{display:flex; align-items:center; gap:8px; padding:3px 0;}
+.row > label:first-child{width:44px; color:var(--fg2); flex:0 0 auto;}
+.row input.num, .row input[type=number]{
+  width:86px; padding:3px 7px; border-radius:3px; border:1px solid var(--line);
+  background:#1d1d1d; color:var(--fg); font:inherit; outline:none;
+  -webkit-appearance:none; appearance:none; text-align:right;
+}
+.row input.num.sm{width:62px;}
+.row input.num:focus, .row input[type=number]:focus{border-color:var(--accent);}
+/* 灰显：Chromium 里必须用 -webkit-text-fill-color 才能盖住 .num 的 color */
+.row input.num:disabled, .row input[type=number]:disabled{
+  background:#121316; color:#6b6e74; border-color:#25272b;
+  -webkit-text-fill-color:#6b6e74; cursor:not-allowed; opacity:.9;
+}
+.row input::-webkit-outer-spin-button,
+.row input::-webkit-inner-spin-button{-webkit-appearance:none; margin:0;}
+.comma{color:var(--fg2); margin:0 -3px;}
+.badge{font-size:10.5px; padding:1px 7px; border-radius:9px; border:1px solid transparent; line-height:1.7;}
+.badge.snap{color:#ffd2c0; background:rgba(255,122,69,.16); border-color:rgba(255,122,69,.55);}
+.badge.free{color:#ffe3b8; background:rgba(255,180,84,.14); border-color:rgba(255,180,84,.45);}
+.badge.none{color:#8a8a8a; background:transparent; border-color:var(--line);}
+.unit{color:var(--fg2);}
+.tip{color:#777; font-size:11px; margin-left:auto;}
+.mono{font-family:Consolas,monospace; font-size:11px; color:#bbb;}
+.chk{display:flex; align-items:center; gap:6px; width:auto !important; color:var(--fg);}
+.chk input{margin:0;}
+
+.actions{display:flex; gap:8px; align-items:center;}
+.actions button{flex:1; padding:6px; font-size:13px;}
+
+.toast{
+  position:fixed; left:50%; bottom:14px; transform:translateX(-50%);
+  background:rgba(20,20,20,.96); border:1px solid #4a4a4a; color:#eee;
+  padding:6px 12px; border-radius:5px; font-size:12px; max-width:92%;
+  opacity:0; pointer-events:none; transition:opacity .18s; z-index:99;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.toast.show{opacity:1;}
+
+.readout {
+  display: inline-block;
+  min-width: 52px;
+  padding: 4px 6px;
+  border: 1px solid #2a2d33;
+  border-radius: 4px;
+  background: #17181b;
+  color: #d6dae1;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  user-select: text;
+}
+
+.sig{
+  position:absolute; right:7px; bottom:5px;
+  font-size:10px; color:#8b8b8b; opacity:.75;
+  pointer-events:none; letter-spacing:.2px;
+}
+
+input, textarea { -webkit-user-select:text; user-select:text; }
+
+#btn-apply:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+  filter: saturate(.4);
+}

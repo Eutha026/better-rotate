@@ -1,0 +1,14 @@
+# 运行时缓存（预览图、临时导出）
+cache/
+*.tmp
+*.log
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 打包中间产物
+dist/
+*.zip

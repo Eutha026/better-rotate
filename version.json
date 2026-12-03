@@ -1,0 +1,13 @@
+{
+  "version": "0.13.0",
+  "name": "更好的旋转",
+  "host": "ILST",
+  "minHostVersion": "24.0",
+  "zip": "https://github.com/Eutha026/better-rotate/releases/latest/download/better-rotate.zip",
+  "zipFallback": "",
+  "sha256": "",
+  "size": 0,
+  "pubDate": "2026-12-03",
+  "notes": "均匀分布灰显修正；输入不再同步阻塞；关闭面板时清理预览图层",
+  "homepage": "https://github.com/Eutha026/better-rotate"
+}

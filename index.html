@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>更好的旋转</title>
+<link rel="stylesheet" href="css/main.css?v=14">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="dot"></span><span class="name">更好的旋转</span></div>
+    <div class="acts">
+      <button id="btn-refresh" title="重新读取当前选区">刷新选区</button>
+    </div>
+  </header>
+
+  <section id="stage">
+    <canvas id="cv" width="300" height="200"></canvas>
+    <div id="hint" class="hint">先在画布上选中对象</div>
+    <div class="sig">By Eutha &amp; 大肥鱼施工队 · ver 0.13</div>
+  </section>
+
+  <div id="info" class="info">—</div>
+
+  <section class="panel">
+    <div class="row">
+      <label>中心</label>
+      <span id="pivotMode" class="badge none">—</span>
+      <button id="btn-center" class="mini" title="回到几何中心">居中</button>
+    </div>
+    <div class="row">
+      <label>角度</label>
+      <input id="angle" class="num" type="text" inputmode="decimal" value="30">
+      <span class="unit">°</span>
+      <span class="tip">正数 = 顺时针</span>
+    </div>
+    <div class="row">
+      <label>份数</label>
+      <input id="count" class="num" type="text" inputmode="numeric" value="6">
+      <span class="unit">份</span>
+      <span class="tip">含原对象</span>
+    </div>
+    <div class="row">
+      <label class="chk"><input id="uniform" type="checkbox"> 均匀分布</label>
+      <span id="uniformTip" class="tip"></span>
+    </div>
+    <div class="row">
+      <label class="chk"><input id="live" type="checkbox" checked> 画布内实时预览</label>
+      <span class="tip">真副本·不打印</span>
+    </div>
+  </section>
+
+  <section class="panel actions">
+    <button id="btn-apply" class="primary">应用</button>
+    <button id="btn-reset">重置中心</button>
+  </section>
+
+  <div id="toast" class="toast"></div>
+  <script src="js/main.js?v=14"></script>
+</body>
+</html>
