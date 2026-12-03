@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.1';
+  var APP_VERSION = '1.0.2';
 
   var cep = window.__adobe_cep__ || null;
 
@@ -639,6 +639,17 @@
     } catch (e) {}
   }
 
+  /* 路轨按钮里的文字必须逐字堆叠：CEF 不认 writing-mode，所以用 span */
+  function setVert(node, text) {
+    if (!node) return;
+    node.innerHTML = '';
+    for (var i = 0; i < text.length; i++) {
+      var sp = document.createElement('span');
+      sp.textContent = text.charAt(i);
+      node.appendChild(sp);
+    }
+  }
+
   /* ---------- 预设 ---------- */
   var PRESET_KEY = 'br.presets.v1';
 
@@ -694,11 +705,11 @@
     if (!el.save) return;
     var dirty = isDirty();
     var renaming = !!state.preset && !dirty;
-    el.save.textContent = renaming ? '重命名' : '保存预设';
+    setVert(el.save, renaming ? '重命名' : '保存预设');
     el.save.disabled = renaming ? false : !dirty;
     el.save.title = renaming ? '给当前预设改名' : (dirty ? '把当前角度/份数存成预设' : '当前预设的参数没有改动，不需要保存');
     if (el.presets) {
-      el.presets.textContent = state.preset || '浏览预设';
+      setVert(el.presets, state.preset || '浏览预设');
       el.presets.title = state.preset ? ('当前预设：' + state.preset + '（点击浏览）') : '浏览 / 选择预设';
     }
     if (el.pCount) el.pCount.textContent = String(loadPresets().length);

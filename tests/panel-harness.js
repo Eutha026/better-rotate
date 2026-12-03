@@ -35,7 +35,7 @@ function makeNode(id) {
   const handlers = {};
   const cls = new Set();
   const node = {
-    id, value: '', textContent: '', disabled: false, checked: false,
+    id, value: '', _text: '', disabled: false, checked: false,
     style: {}, dataset: {}, offsetWidth: 300, offsetHeight: 300,
     width: 300, height: 300, children: [], tagName: 'DIV',
     classList: {
@@ -44,9 +44,11 @@ function makeNode(id) {
       toggle: (c, on) => { if (on === true) cls.add(c); else if (on === false) cls.delete(c); else if (cls.has(c)) cls.delete(c); else cls.add(c); },
       contains: (c) => cls.has(c)
     },
-    set innerHTML(_v) { node.children.length = 0; },
+    set innerHTML(_v) { node._text = ''; node.children.length = 0; },
     appendChild: (c) => { node.children.push(c); return c; },
     removeChild: () => {}, focus: () => {}, blur: () => {},
+    get textContent() { if (node._text !== '') return node._text; return node.children.map(c => c.textContent || '').join(''); },
+    set textContent(v) { node._text = String(v); node.children.length = 0; },
     addEventListener: (ev, fn) => { (handlers[ev] = handlers[ev] || []).push(fn); },
     removeEventListener: () => {},
     getContext: () => (node._ctx = node._ctx || makeCtx()),
