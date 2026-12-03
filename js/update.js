@@ -25,14 +25,14 @@
   var BRUpdate = {
     NODE: !!node,
     endpoints: [
-      /* 1) jsDelivr 的「@latest」指向最新标签：每次发版路径就变，不会被长缓存；
-            实测这里 200/2.5s，是唯一在国内能直连的源。
-         2) Release 资产：github.com 主机，国内可直连性一般（302 到 objects.githubusercontent）。
-         3) 仓库清单：/raw/ 再跳 raw.githubusercontent。
-         @main 分支路径曾被 jsDelivr 缓存成两周前的旧版本，永远不要再用。 */
+      /* 1) GitHub Pages：自家域名、随 push 秒级更新，实测国内 0.45s 可直连。
+         2) jsDelivr 的 @latest：速度好，但别名刷新有延迟（实测新发版后数分钟仍指向上一版）。
+         3) Release 资产：github.com 主机，302 到 objects.githubusercontent，国内常超时。
+         4) 仓库清单：/raw/ 再跳 raw.githubusercontent，国内基本不可直连。
+         注意：@main 分支路径曾被 jsDelivr 缓存成两周前的旧版本，永远不要再用。 */
+      'https://eutha026.github.io/better-rotate/version.json',
       'https://cdn.jsdelivr.net/gh/Eutha026/better-rotate@latest/version.json',
       'https://github.com/Eutha026/better-rotate/releases/latest/download/version.json',
-      'https://github.com/Eutha026/better-rotate/raw/main/version.json',
       'https://raw.githubusercontent.com/Eutha026/better-rotate/main/version.json'
     ],
     timeout: 6000,   /* raw.githubusercontent 冷启动偶尔要 2~4 秒 */

@@ -258,7 +258,7 @@ def install_local(version):
 def git_publish(version, zip_path):
     run(["git", "add", "-A"])
     # 安装包也进仓库一层（dist/ 被 .gitignore 忽略，这里强制加入）：
-    # jsDelivr 只能取仓库里的文件，它是国内唯一可直连的下载通道，作为 zipFallback。
+    # GitHub Pages 会把这层 dist 目录也发布出去，作为国内可直连的备用下载通道（zipFallback）。
     run(["git", "add", "-f", str(zip_path)], check=False)
     st = run(["git", "status", "--porcelain"], check=False).stdout.strip()
     if st:
@@ -309,7 +309,7 @@ def write_manifest_json(version, zip_path, notes):
     data.update({
         "version": version,
         "zip": f"https://github.com/{OWNER}/{REPO}/releases/latest/download/{zip_path.name}",
-        "zipFallback": f"https://cdn.jsdelivr.net/gh/{OWNER}/{REPO}@v{version}/dist/{zip_path.name}",
+        "zipFallback": f"https://{OWNER.lower()}.github.io/{REPO}/dist/{zip_path.name}",
         "sha256": sha256_of(zip_path),
         "size": zip_path.stat().st_size,
         "notes": notes or data.get("notes", ""),
