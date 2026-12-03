@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>更好的旋转</title>
-<link rel="stylesheet" href="css/main.css?v=1.0.3">
+<link rel="stylesheet" href="css/main.css?v=1.0.4">
 </head>
 <body>
   <div id="main">
@@ -22,15 +22,14 @@
       <canvas id="cv"></canvas>
       <div class="stagehint" title="Ctrl+0 适应窗口 · Ctrl+1 100%">空格+拖动平移 · 滚轮上下 · Alt+滚轮缩放</div>
       <div id="hint" class="hint">先在画布上选中对象</div>
-      <div id="zoom" class="zoom" title="双击画布 / Ctrl+0 回到「适应窗口」">100%</div>
-      <div class="sig">By Eutha &amp; 大肥鱼施工队 · ver 1.0</div>
+      <div class="stagefoot">
+        <span id="zoom" class="zoom" title="双击画布 / Ctrl+0 回到「适应窗口」">100%</span>
+        <span id="ver" class="ver">v1.0.4</span>
+        <div class="sig">By Eutha &amp; 大肥鱼施工队 · ver 1.0</div>
+        <span id="updMsg" class="upd-msg"></span>
+        <button id="btn-upd" class="mini ghost" title="检查更新">检查更新</button>
+      </div>
       </section>
-    </div>
-
-    <div class="upd">
-      <span id="ver" class="ver">v1.0.3</span>
-      <button id="btn-upd" class="mini ghost" title="检查更新">检查更新</button>
-      <span id="updMsg" class="upd-msg"></span>
     </div>
 
     <section class="panel">
@@ -82,7 +81,7 @@
   </div>
 
   <div id="toast" class="toast"></div>
-  <script src="js/update.js?v=1.0.3"></script>
-  <script src="js/main.js?v=1.0.3"></script>
+  <script src="js/update.js?v=1.0.4"></script>
+  <script src="js/main.js?v=1.0.4"></script>
 </body>
 </html>

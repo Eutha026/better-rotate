@@ -110,18 +110,28 @@ body.resizing #cv{opacity:0}
 }
 
 .zoom{
-  position:absolute; right:8px; bottom:24px;
   font-size:10px; color:#9aa0a8; letter-spacing:.3px;
-  background:rgba(20,20,20,.66); border:1px solid #3a3a3a; border-radius:9px;
-  padding:0 6px; cursor:pointer; user-select:none;
+  background:rgba(20,20,20,.72); border:1px solid #3a3a3a; border-radius:9px;
+  padding:0 6px; cursor:pointer; user-select:none; pointer-events:auto;
 }
 .zoom:hover{color:#cfd4da; border-color:#4a4a4a;}
 
 .sig{
-  position:absolute; right:7px; bottom:5px;
-  font-size:10px; color:#8b8b8b; opacity:.75;
+  flex:1 1 auto; text-align:center;
+  font-size:10px; color:#8b8b8b; opacity:.7;
   pointer-events:none; letter-spacing:.2px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
+
+.stagefoot{
+  position:absolute; left:8px; right:8px; bottom:5px;
+  display:flex; align-items:center; gap:7px; z-index:3;
+  pointer-events:none;
+}
+.stagefoot .ver{color:#6f7378; font-size:10px; letter-spacing:.3px;}
+.stagefoot .upd-msg{flex:0 1 auto; font-size:10px; max-width:42%;}
+.stagefoot #btn-upd{font-size:10px; padding:2px 8px; pointer-events:auto;}
+.stagefoot .zoom{pointer-events:auto;}
 
 input, textarea { -webkit-user-select:text; user-select:text; }
 
