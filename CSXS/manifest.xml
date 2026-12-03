@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <ExtensionManifest Version="7.0" ExtensionBundleId="com.eutha.rotate"
-    ExtensionBundleVersion="0.13.0" ExtensionBundleName="更好的旋转"
+    ExtensionBundleVersion="1.0.0" ExtensionBundleName="更好的旋转"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.eutha.rotate.panel" Version="0.1.0" />
+    <Extension Id="com.eutha.rotate.panel" Version="1.0.0" />
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
@@ -21,7 +21,10 @@
       <DispatchInfo>
         <Resources>
           <MainPath>./index.html</MainPath>
-          <CEFCommandLine />
+          <CEFCommandLine>
+            <Parameter>--enable-nodejs</Parameter>
+            <Parameter>--mixed-context</Parameter>
+          </CEFCommandLine>
         </Resources>
         <Lifecycle>
           <AutoVisible>false</AutoVisible>

@@ -1,13 +1,13 @@
 {
-  "version": "0.13.0",
+  "version": "1.0.0",
   "name": "更好的旋转",
   "host": "ILST",
   "minHostVersion": "24.0",
-  "zip": "https://github.com/Eutha026/better-rotate/releases/latest/download/better-rotate.zip",
+  "zip": "https://github.com/Eutha026/better-rotate/releases/latest/download/better-rotate-1.0.0.zip",
   "zipFallback": "",
   "sha256": "",
   "size": 0,
-  "pubDate": "2026-12-03",
-  "notes": "均匀分布灰显修正；输入不再同步阻塞；关闭面板时清理预览图层",
+  "pubDate": "2026-12-04",
+  "notes": "首个公开版：锚点取点、矢量预览、画布实时副本、预设栏、撤销一步",
   "homepage": "https://github.com/Eutha026/better-rotate"
 }

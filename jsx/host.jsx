@@ -100,7 +100,7 @@ function BR_rotAbout(cx, cy, deg) {
     return m;
 }
 
-/* 应用：stepDeg 每份递增角度（面板已按“顺时针为正”算好） */
+/* 应用：stepDeg 每份递增角度（逆时针为正，与 Illustrator 一致） */
 function BR_apply(stepDeg, count, cx, cy, doGroup, ghostName, ghostOpacity) {
     try {
         if (app.documents.length === 0) return 'ERR 没有打开的文档';
@@ -143,9 +143,9 @@ function BR_apply(stepDeg, count, cx, cy, doGroup, ghostName, ghostOpacity) {
                         mx = (bb[0] + bb[2]) / 2;
                         my = (bb[1] + bb[3]) / 2;
                         cp.translate(px - mx, py - my);
-                        cp.rotate(-deg);       /* AI rotate 正角度=逆时针；面板正数=顺时针 */
+                        cp.rotate(deg);        /* AI rotate 正角度=逆时针，与面板一致 */
                         /* 绕自身中心的旋转 ≠ 绕圆心的旋转；把「原中心相对圆心」也一并转过去 */
-                        var rad2 = -deg * Math.PI / 180;
+                        var rad2 = deg * Math.PI / 180;
                         var cc = Math.cos(rad2), ss = Math.sin(rad2);
                         var bx2 = mx - px, by2 = my - py;
                         cp.translate(cc * bx2 - ss * by2, ss * bx2 + cc * by2);
@@ -158,7 +158,7 @@ function BR_apply(stepDeg, count, cx, cy, doGroup, ghostName, ghostOpacity) {
                             var bb2 = cp.visibleBounds;
                             cp.translate(px - (bb2[0] + bb2[2]) / 2, py - (bb2[1] + bb2[3]) / 2);
                         } catch (eBack) {}
-                        try { cp.transform(BR_rotAbout(px, py, -deg)); } catch (eMat) {}
+                        try { cp.transform(BR_rotAbout(px, py, deg)); } catch (eMat) {}
                     }
                     if (ghostLay) {
                         try {

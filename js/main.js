@@ -2,6 +2,8 @@
 (function () {
   'use strict';
 
+  var APP_VERSION = '1.0.0';
+
   var cep = window.__adobe_cep__ || null;
 
   function sysPath(kind) {
@@ -33,6 +35,7 @@
   }
 
   var state = {
+    view: { z: 1, px: 0, py: 0 },
     d: null,        // 宿主返回的数据
     img: null,
     pivot: null,    // {x,y} Ai 坐标
@@ -42,7 +45,11 @@
     count: 6,
     angle: 30,
     ox: 0,          // 预览坐标 = 文档坐标 - ox
-    oy: 0
+    oy: 0,
+    preset: null,   // 当前正在使用的预设名
+    presetSig: '',  // 使用该预设时的参数签名
+    filter: '',     // 预设栏的筛选关键词
+    grew: 0         // 自动加宽过多少（关栏时按此还原）
   };
 
   var el = {};
@@ -78,19 +85,22 @@
     el.hint.style.display = msg ? 'flex' : 'none';
   }
 
-  /* ---------- 坐标映射 ---------- */
-  function toPx(p, d) {
-    return {
-      x: (p.x - d.l) / (d.r - d.l) * d.pxW,
-      y: (d.t - p.y) / (d.t - d.b) * d.pxH
-    };
+  /* ---------- 视口：固定画布 + 平移/缩放 ---------- */
+  var VIEW_MARGIN = 14;
+
+  function canvasSize() {
+    var r = cv.getBoundingClientRect();
+    return { w: Math.max(1, r.width || 300), h: Math.max(1, r.height || 300) };
   }
 
-  function toAI(u, v, d) {
-    return {
-      x: d.l + u / d.pxW * (d.r - d.l),
-      y: d.t - v / d.pxH * (d.t - d.b)
-    };
+  /* 画布尺寸由 CSS 写死；这里只同步背板分辨率与缩放变换 */
+  function syncCanvas() {
+    if (!cv) return;
+    var sz = canvasSize();
+    var dpr = window.devicePixelRatio || 1;
+    var w = Math.round(sz.w * dpr), h = Math.round(sz.h * dpr);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    try { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } catch (e) {}   /* 之后统一用 CSS 像素作画 */
   }
 
   function inside(d, p) {
@@ -102,9 +112,55 @@
     return { x: (d.l + d.r) / 2, y: (d.t + d.b) / 2 };
   }
 
+  /* 1 pt 对应多少 CSS 像素（适应窗口 × 用户缩放） */
+  function pxScale() {
+    var d = state.d;
+    if (!d) return 1;
+    var sz = canvasSize();
+    var fit = Math.min((sz.w - 2 * VIEW_MARGIN) / Math.max(0.001, d.r - d.l),
+                       (sz.h - 2 * VIEW_MARGIN) / Math.max(0.001, d.t - d.b));
+    if (!isFinite(fit) || fit <= 0) fit = 1;
+    return fit * state.view.z;
+  }
+
+  function docToPx(x, y) {
+    var d = state.d, sz = canvasSize(), c = centerOf(d), k = pxScale();
+    return { u: (x - c.x) * k + sz.w / 2 + state.view.px,
+             v: (c.y - y) * k + sz.h / 2 + state.view.py };
+  }
+
+  function pxToDoc(u, v) {
+    var d = state.d, sz = canvasSize(), c = centerOf(d), k = pxScale();
+    return { x: (u - sz.w / 2 - state.view.px) / k + c.x,
+             y: c.y - (v - sz.h / 2 - state.view.py) / k };
+  }
+
+  function fitView() { state.view = { z: 1, px: 0, py: 0 }; }
+
+  /* 以光标为中心缩放：先记下光标下的文档点，缩放后再把它挪回原位 */
+  function zoomBy(u, v, f) {
+    var before = pxToDoc(u, v);
+    state.view.z = Math.min(16, Math.max(0.15, state.view.z * f));
+    var after = docToPx(before.x, before.y);
+    state.view.px += (u - after.u);
+    state.view.py += (v - after.v);
+  }
+
+  function zoomText() {
+    if (!el.zoom) return;
+    el.zoom.textContent = Math.round(state.view.z * 100) + '%';
+  }
+
   /* ---------- 参数 ---------- */
+  /* 中文输入法常常给出全角数字/全角句点，这里统一成半角，否则 parseFloat 会失败 */
+  function normNum(v) {
+    return String(v == null ? '' : v)
+      .replace(/[\uFF10-\uFF19]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); })
+      .replace(/[\uFF0E\u3002]/g, '.').replace(/[\uFF0D\u2212\u2013]/g, '-').replace(/\s+/g, '');
+  }
+
   function curCount() {
-    var raw = String(el.count.value).trim();
+    var raw = normNum(el.count.value);
     var n = parseInt(raw, 10);
     if (raw !== '' && isFinite(n)) {
       if (n < 2) n = 2;
@@ -117,36 +173,29 @@
 
   function curStep() {
     if (el.uniform.checked) return 360 / curCount();
-    var raw = String(el.angle.value).trim();
+    var raw = normNum(el.angle.value);
     var a = parseFloat(raw);
     if (raw !== '' && isFinite(a)) { state.angle = a; return a; }
     return state.angle;
   }
 
-  function dev() {
-    if (!cv) return 1;
-    var r = cv.getBoundingClientRect();
-    return (r && r.width > 4) ? cv.width / r.width : cv.width / 320;
-  }
-
   function rotPt(x, y, cx, cy, degCw) {
-    var th = -degCw * Math.PI / 180;   /* 文档 y 向上；面板正角=顺时针 */
+    var th = degCw * Math.PI / 180;   /* 文档 y 向上；面板正角=顺时针 */
     var dx = x - cx, dy = y - cy;
     var c = Math.cos(th), s = Math.sin(th);
     return { x: cx + c * dx - s * dy, y: cy + s * dx + c * dy };
   }
 
-  function makeMapper(d, degCw) {
-    var kx = d.pxW / (d.r - d.l), ky = d.pxH / (d.t - d.b);
+  function makeMapper(degCw) {
     var P = state.pivot;
     return function (x, y) {
       if (degCw && P) { var r = rotPt(x, y, P.x, P.y, degCw); x = r.x; y = r.y; }
-      return { u: (x - d.l) * kx, v: (d.t - y) * ky };
+      return docToPx(x, y);
     };
   }
 
   function paintVectorItems(items, alpha, degCw) {
-    var d = state.d, m = makeMapper(d, degCw);
+    var m = makeMapper(degCw), k = pxScale();
     ctx.globalAlpha = alpha;
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
@@ -154,8 +203,8 @@
       if (it.k === 'b') {
         var q0 = m(it.l, it.t), q1 = m(it.r, it.b);
         ctx.strokeStyle = '#6f7681';
-        ctx.lineWidth = Math.max(0.8, 1 * (d.pxW / (d.r - d.l)));
-        ctx.setLineDash([5 * (d.pxW / (d.r - d.l)) * 0.5, 4 * (d.pxW / (d.r - d.l)) * 0.5]);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 4]);
         ctx.strokeRect(Math.min(q0.u, q1.u), Math.min(q0.v, q1.v), Math.abs(q1.u - q0.u), Math.abs(q1.v - q0.v));
         ctx.setLineDash([]);
         continue;
@@ -178,32 +227,29 @@
       ctx.fill(it.e ? 'evenodd' : 'nonzero');
       if (it.s && it.w > 0) {
         ctx.strokeStyle = it.s;
-        ctx.lineWidth = Math.max(0.35, it.w * (d.pxW / (d.r - d.l)));
+        ctx.lineWidth = Math.max(0.35, it.w * k);
         ctx.stroke();
       }
     }
     ctx.globalAlpha = 1;
   }
 
-  /* 内容绘制：矢量重绘（含轮廓框）；开了画布内预览就不画面板虚影 */
-  function paintContent(n, step) {
+  /* 内容绘制：矢量重绘；副本由画布上的真预览负责，面板里只画原图 */
+  function paintContent() {
     var d = state.d;
     if (!d || !d.items) return;
-    var liveOn = !!(el.live && el.live.checked);
-    if (!liveOn && state.pivot && n > 1) {
-      var skip = n > 48 ? Math.ceil(n / 48) : 1;
-      for (var g = 1; g < n; g += skip) paintVectorItems(d.items, 0.16, g * step);
-    }
     paintVectorItems(d.items, 1, 0);
   }
 
   /* ---------- 绘制 ---------- */
   function draw() {
     if (!cv) return;
-    var W = cv.width, H = cv.height, k = dev();
-    ctx.clearRect(0, 0, W, H);
+    syncCanvas();
+    var sz = canvasSize();
+    ctx.clearRect(0, 0, sz.w, sz.h);
     ctx.fillStyle = '#1b1b1b';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, sz.w, sz.h);
+    zoomText();
 
     var d = state.d;
     if (!d) return;
@@ -215,58 +261,57 @@
     paintContent(n, step);
 
     /* 定界框（伪选择框） */
-    var tl = toPx({ x: d.l, y: d.t }, d), br = toPx({ x: d.r, y: d.b }, d);
+    var tl = docToPx(d.l, d.t), br = docToPx(d.r, d.b);
     ctx.save();
-    ctx.setLineDash([5 * k, 4 * k]);
-    ctx.lineWidth = 1 * k;
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1;
     ctx.strokeStyle = 'rgba(111,183,255,.5)';
-    ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+    ctx.strokeRect(tl.u, tl.v, br.u - tl.u, br.v - tl.v);
     ctx.restore();
 
     /* 锚点：仿 AI 选中路径上的方块 */
-    var side = 7 * k;
     var onPivotAnchor = !!(state.pivot && !state.pivotFree);
     for (var i = 0; i < aa.length; i++) {
-      var q = toPx({ x: aa[i][0], y: aa[i][1] }, d);
+      var q = docToPx(aa[i][0], aa[i][1]);
       var isPivot = onPivotAnchor &&
         Math.abs(aa[i][0] - state.pivot.x) < 0.01 &&
         Math.abs(aa[i][1] - state.pivot.y) < 0.01;
       var isHover = (i === state.hover);
-      var sz = (isPivot || isHover) ? 12 * k : side;
+      var side = (isPivot || isHover) ? 12 : 7;
       ctx.beginPath();
-      ctx.rect(q.x - sz / 2, q.y - sz / 2, sz, sz);
+      ctx.rect(q.u - side / 2, q.v - side / 2, side, side);
       ctx.fillStyle = isPivot ? '#ff7a45' : (isHover ? '#6fb7ff' : '#ffffff');
       ctx.fill();
-      ctx.lineWidth = 1.2 * k;
+      ctx.lineWidth = 1.2;
       ctx.strokeStyle = '#141414';
       ctx.stroke();
     }
 
     /* 旋转中心 */
     if (state.pivot) {
-      var pp = toPx(state.pivot, d);
+      var pp = docToPx(state.pivot.x, state.pivot.y);
       var accent = state.pivotFree ? '#ffb454' : '#ff7a45';
 
       ctx.save();
       ctx.strokeStyle = accent;
       ctx.globalAlpha = 0.7;
-      ctx.lineWidth = 1 * k;
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(pp.x - 22 * k, pp.y);
-      ctx.lineTo(pp.x + 22 * k, pp.y);
-      ctx.moveTo(pp.x, pp.y - 22 * k);
-      ctx.lineTo(pp.x, pp.y + 22 * k);
+      ctx.moveTo(pp.u - 22, pp.v);
+      ctx.lineTo(pp.u + 22, pp.v);
+      ctx.moveTo(pp.u, pp.v - 22);
+      ctx.lineTo(pp.u, pp.v + 22);
       ctx.stroke();
       ctx.restore();
 
       ctx.beginPath();
-      ctx.arc(pp.x, pp.y, 13 * k, 0, Math.PI * 2);
+      ctx.arc(pp.u, pp.v, 13, 0, Math.PI * 2);
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 2.2 * k;
+      ctx.lineWidth = 2.2;
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(pp.x, pp.y, 3.4 * k, 0, Math.PI * 2);
+      ctx.arc(pp.u, pp.v, 3.4, 0, Math.PI * 2);
       ctx.fillStyle = accent;
       ctx.fill();
 
@@ -274,9 +319,9 @@
       var age = (Date.now() - state.snapAt) / 460;
       if (!state.pivotFree && age >= 0 && age < 1) {
         ctx.beginPath();
-        ctx.arc(pp.x, pp.y, (13 + 30 * age) * k, 0, Math.PI * 2);
+        ctx.arc(pp.u, pp.v, 13 + 30 * age, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(255,122,69,' + (1 - age).toFixed(3) + ')';
-        ctx.lineWidth = 2.4 * k;
+        ctx.lineWidth = 2.4;
         ctx.stroke();
         requestAnimationFrame(draw);
       }
@@ -299,48 +344,29 @@
 
   function useVector(g) {
     var W = Math.max(0.001, g.r - g.l), H = Math.max(0.001, g.t - g.b);
-    var px = W * 0.06 + 2, py = H * 0.06 + 2;
-    var l = g.l - px, r = g.r + px, t = g.t + py, b = g.b - py;
-    var w2 = r - l, h2 = t - b;
-    var sc = Math.min(1100 / w2, 820 / h2);
-    if (!isFinite(sc) || sc <= 0) sc = 1;
-    if (sc > 8) sc = 8;
-    var pxW = Math.max(80, Math.round(w2 * sc));
-    var pxH = Math.max(80, Math.round(h2 * sc));
-
     state.mode = 'v';
     state.img = null;
     state.ox = 0;
     state.oy = 0;
     state.d = {
       ok: 1, mode: 'v', n: Number(g.n) || 1,
-      l: l, t: t, r: r, b: b, w: W, h: H,
-      pxW: pxW, pxH: pxH,
+      l: g.l, t: g.t, r: g.r, b: g.b, w: W, h: H,
+      box: Number(g.box) || 0,
       anchors: g.anchors || [], items: g.items || []
     };
+    fitView();                    /* 每次重新读取都回到"适应窗口" */
     el.apply.disabled = false;
     if (!state.pivot || !inside(state.d, state.pivot)) {
       state.pivot = centerOf(state.d);
       state.pivotFree = false;
     }
-    cv.width = pxW;
-    cv.height = pxH;
+    syncCanvas();
     hint('');
     draw();
-    info();
     pivotLabel();
-    if (el.live && el.live.checked) liveUpdate(true);
+    liveUpdate(true);
   }
 
-  /* ---------- 信息 ---------- */
-  function info() {
-    var d = state.d;
-    if (!d) { el.info.textContent = '—'; return; }
-    el.info.textContent = d.n + ' 个对象 · ' + round(d.w) + ' × ' + round(d.h) +
-      ' pt · 锚点 ' + ((d.anchors && d.anchors.length) || 0) + ' 个 · 共 ' +
-      curCount() + ' 份，间隔 ' + round(curStep()) + '° · ' +
-      ((d.box && d.box > 0) ? '轮廓+' + (d.box) + '处占位' : '矢量');
-  }
 
   /* 中心坐标是只读展示：可能是 span 也可能是 input */
   function setOut(node, txt) {
@@ -368,69 +394,155 @@
     return false;
   }
 
-  /* ---------- 交互 ---------- */
+  /* ---------- 交互：拖拽平移 / 滚轮 / 选圆心 ---------- */
   function canvasPos(ev) {
     var r = cv.getBoundingClientRect();
-    return {
-      u: (ev.clientX - r.left) * (cv.width / r.width),
-      v: (ev.clientY - r.top) * (cv.height / r.height)
-    };
+    return { u: ev.clientX - r.left, v: ev.clientY - r.top };
   }
 
   function nearestAnchor(d, u, v, tolPx) {
     var aa = d.anchors || [];
     var best = -1, bestDist = Infinity;
     for (var i = 0; i < aa.length; i++) {
-      var q = toPx({ x: aa[i][0], y: aa[i][1] }, d);
-      var dx = q.x - u, dy = q.y - v;
+      var q = docToPx(aa[i][0], aa[i][1]);
+      var dx = q.u - u, dy = q.v - v;
       var dist = Math.sqrt(dx * dx + dy * dy);
       if (dist < bestDist) { bestDist = dist; best = i; }
     }
     return (best >= 0 && bestDist <= tolPx) ? best : -1;
   }
 
-  function onCanvasMove(ev) {
+  var drag = null, spaceDown = false, downOnCanvas = false, downAt = null;
+
+  function isTyping(ev) {
+    var t = ev && ev.target;
+    return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'));
+  }
+
+  function baseCursor() { return spaceDown ? 'grab' : 'default'; }
+
+  function onMouseDown(ev) {
+    if (!state.d) return;
+    /* 空格+左键拖动、或中键拖动 = 抓手平移（和 Illustrator 一致） */
+    if (ev.button === 1 || (ev.button === 0 && spaceDown)) {
+      var p0 = canvasPos(ev);
+      drag = { u0: p0.u, v0: p0.v, px0: state.view.px, py0: state.view.py };
+      cv.style.cursor = 'grabbing';
+      downOnCanvas = false;
+      if (ev.preventDefault) ev.preventDefault();
+      return;
+    }
+    if (ev.button !== 0) return;
+    downOnCanvas = true;
+    downAt = canvasPos(ev);
+  }
+
+  function onMouseMove(ev) {
     var d = state.d;
     if (!d) return;
-    var pos = canvasPos(ev);
-    var idx = nearestAnchor(d, pos.u, pos.v, 13 * dev());
+    var p = canvasPos(ev);
+    if (drag) {
+      state.view.px = drag.px0 + (p.u - drag.u0);
+      state.view.py = drag.py0 + (p.v - drag.v0);
+      state.hover = -1;
+      draw();
+      return;
+    }
+    var idx = spaceDown ? -1 : nearestAnchor(d, p.u, p.v, 13);
     if (idx !== state.hover) {
       state.hover = idx;
-      cv.style.cursor = idx >= 0 ? 'pointer' : 'crosshair';
+      cv.style.cursor = idx >= 0 ? 'pointer' : baseCursor();
       draw();
     }
   }
 
-  function onCanvasLeave() {
-    if (state.hover !== -1) {
-      state.hover = -1;
-      cv.style.cursor = 'crosshair';
-      draw();
+  function onMouseUp(ev) {
+    if (drag) { drag = null; cv.style.cursor = baseCursor(); return; }
+    if (!downOnCanvas) return;
+    downOnCanvas = false;
+    if (ev.button !== 0 || spaceDown) return;
+    var p = canvasPos(ev);
+    /* 没按空格却拖了 >3px：当成误拖，不动圆心（防止手滑把圆心甩走） */
+    if (downAt && (Math.abs(p.u - downAt.u) + Math.abs(p.v - downAt.v)) > 3) { downAt = null; return; }
+    downAt = null;
+    pickPivot(p, ev.altKey);
+  }
+
+  function onMouseLeave() {
+    downOnCanvas = false;
+    if (state.hover !== -1) { state.hover = -1; if (!drag) cv.style.cursor = baseCursor(); draw(); }
+  }
+
+  /* 视口操作刻意对齐 Illustrator 本体：
+     滚轮=上下平移 | Shift+滚轮=左右 | Alt+滚轮=以光标为中心缩放
+     空格+拖动 / 中键拖动=平移 | Ctrl+0=适应窗口 | Ctrl+1=100% */
+  function onWheel(ev) {
+    if (!state.d) return;
+    if (ev.preventDefault) ev.preventDefault();
+    var p = canvasPos(ev);
+    if (ev.altKey) {
+      zoomBy(p.u, p.v, ev.deltaY < 0 ? 1.12 : 1 / 1.12);
+    } else if (ev.shiftKey) {
+      state.view.px -= (ev.deltaY || ev.deltaX || 0);
+    } else {
+      state.view.py -= (ev.deltaY || 0);
+      state.view.px -= (ev.deltaX || 0);
+    }
+    state.hover = -1;
+    draw();
+  }
+
+  function onKeyDown(ev) {
+    if (isTyping(ev)) return;
+    if (ev.code === 'Space' || ev.key === ' ' || ev.keyCode === 32) {
+      if (!spaceDown) { spaceDown = true; if (!drag && state.d) cv.style.cursor = 'grab'; }
+      if (ev.preventDefault) ev.preventDefault();
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === '0') {
+      if (ev.preventDefault) ev.preventDefault();
+      if (state.d) { fitView(); draw(); }
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === '1') {
+      if (ev.preventDefault) ev.preventDefault();
+      if (state.d) { state.view.z = 1; draw(); }
+      return;
     }
   }
 
-  function onPivotInput() { /* 中心只读，不再支持手输 */ }
+  function onKeyUp(ev) {
+    if (ev.code === 'Space' || ev.key === ' ' || ev.keyCode === 32) {
+      spaceDown = false;
+      if (!drag) cv.style.cursor = baseCursor();
+    }
+  }
 
-  function onCanvasClick(ev) {
+  /* 面板失去焦点/切到后台时 keyup 会被吞，必须主动重置，否则下一次拖就一直是平移 */
+  function resetSpace() {
+    if (!spaceDown) return;
+    spaceDown = false;
+    if (!drag) cv.style.cursor = baseCursor();
+  }
+
+  function onDblClick() { if (!state.d) return; fitView(); draw(); }
+
+  function pickPivot(pos, alt) {
     var d = state.d;
     if (!d) { toast('先选中对象，再点「刷新选区」'); return; }
-
-    var pos = canvasPos(ev);
-    var idx = nearestAnchor(d, pos.u, pos.v, 14 * dev());
-
-    if (idx >= 0 && !ev.altKey) {
+    var idx = nearestAnchor(d, pos.u, pos.v, 14);
+    if (idx >= 0 && !alt) {
       var a = d.anchors[idx];
       state.pivot = { x: a[0], y: a[1] };
       state.pivotFree = false;
       state.snapAt = Date.now();
       toast('已吸附到锚点 ' + round(a[0]) + ', ' + round(a[1]));
     } else {
-      state.pivot = toAI(pos.u, pos.v, d);
+      state.pivot = pxToDoc(pos.u, pos.v);
       state.pivotFree = true;
     }
-
     state.hover = -1;
-    cv.style.cursor = 'crosshair';
+    cv.style.cursor = baseCursor();
     pivotLabel();
     draw();
     liveUpdate(true);   /* 圆心变了，画布上的真副本要立刻绕着新圆心重排 */
@@ -447,14 +559,13 @@
   var liveIdle = null;
 
   function liveLater() {          /* 停手 450ms 后再发预览：CEP 的 evalScript 是同步阻塞的，逐键发会卡住输入 */
-    if (!el.live || !el.live.checked) return;
     if (liveIdle) clearTimeout(liveIdle);
     var dly = (window.__BR_LIVE_DELAY != null) ? window.__BR_LIVE_DELAY : 450;   /* 测试台可调小 */
     liveIdle = setTimeout(function () { liveIdle = null; liveUpdate(true); }, dly);
   }
 
   function liveUpdate(immediate) {
-    if (!cep || !el.live || !el.live.checked) return;
+    if (!cep) return;
     var d = state.d;
     if (!d || !state.pivot) return;
     if (liveTimer) clearTimeout(liveTimer);
@@ -481,13 +592,13 @@
     state.snapAt = 0;
     state.pivotFree = false;
     try {
-      var ctx = cv.getContext('2d');
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      syncCanvas();
+      var sz = canvasSize();
       ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, sz.w, sz.h);
       ctx.fillStyle = '#1b1c20';
-      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillRect(0, 0, sz.w, sz.h);
     } catch (e) {}
-    el.info.textContent = '—';
     el.apply.disabled = true;
     pivotLabel();
     hint(msg || '在画布上重新选中对象，再点「刷新选区」');
@@ -502,8 +613,7 @@
     if (!isFinite(step) || Math.abs(step) < 0.0001) { toast('角度不能为 0'); return; }
 
     var p = state.pivot;
-    var useLive = !!(el.live && el.live.checked);
-    var code = (useLive ? 'BR_liveApply' : 'BR_apply') + '(' + step + ',' + n + ',' +
+    var code = 'BR_liveApply(' + step + ',' + n + ',' +
       (p.x + state.ox) + ',' + (p.y + state.oy) + ',1)';
 
     el.apply.disabled = true;
@@ -529,21 +639,364 @@
     } catch (e) {}
   }
 
+  /* ---------- 预设 ---------- */
+  var PRESET_KEY = 'br.presets.v1';
+
+  function loadPresets() {
+    try {
+      var raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(PRESET_KEY) : null;
+      var a = raw ? JSON.parse(raw) : [];
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+
+  function storePresets(a) {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(PRESET_KEY, JSON.stringify(a));
+    } catch (e) {}
+  }
+
+  /* 缺省名 = 新建预设(n+1)，n = 名字形如「新建预设k」的预设数量。
+     只算一次：命名框打开后绝不跟着输入动态刷新。 */
+  function defaultPresetName() {
+    var a = loadPresets(), n = 0;
+    for (var i = 0; i < a.length; i++) {
+      if (/^新建预设\d+$/.test(String(a[i].name || ''))) n++;
+    }
+    return '新建预设' + (n + 1);
+  }
+
+  function showDlg(node, on) {
+    state.dlgOpen = !!on;
+    if (!node) return;
+    node.classList[on ? 'add' : 'remove']('show');
+    if (!on) return;
+    /* CEF 里有时代焦点会留在画布上，晚一拍再抢一次，IME 才接得到输入 */
+    setTimeout(function () {
+      try { window.focus(); if (el.pName) { el.pName.focus(); el.pName.select(); } } catch (e) {}
+    }, 30);
+  }
+
+  /* 参数签名：用来判断"当前参数有没有被改动过" */
+  function paramsSig() {
+    return String(round(curStep(), 4)) + '|' + curCount() + '|' + (el.uniform.checked ? 1 : 0);
+  }
+
+  function isDirty() { return !state.preset || paramsSig() !== state.presetSig; }
+
+  function markPreset(name) {
+    state.preset = name || null;
+    state.presetSig = paramsSig();
+    refreshPresetUI();
+  }
+
+  function refreshPresetUI() {
+    if (!el.save) return;
+    var dirty = isDirty();
+    var renaming = !!state.preset && !dirty;
+    el.save.textContent = renaming ? '重命名' : '保存预设';
+    el.save.disabled = renaming ? false : !dirty;
+    el.save.title = renaming ? '给当前预设改名' : (dirty ? '把当前角度/份数存成预设' : '当前预设的参数没有改动，不需要保存');
+    if (el.presets) {
+      el.presets.textContent = state.preset || '浏览预设';
+      el.presets.title = state.preset ? ('当前预设：' + state.preset + '（点击浏览）') : '浏览 / 选择预设';
+    }
+    if (el.pCount) el.pCount.textContent = String(loadPresets().length);
+  }
+
+  function openSavePreset() {
+    /* 存预设只依赖参数，不要求当前有选区（应用后画布会被清空，此时也能存） */
+    if (!isDirty()) { toast('参数没有变化，不需要保存'); return; }
+    state.dlgMode = 'save';
+    if (el.dlgTitle) el.dlgTitle.textContent = '保存预设';
+    if (el.pOk) el.pOk.textContent = '保存';
+    el.pName.value = defaultPresetName();   /* 缺省名一律「新建预设n」，覆盖同名需手输 */
+    showDlg(el.dlgSave, true);
+    try { window.focus(); el.pName.focus(); el.pName.select(); } catch (e) {}
+  }
+
+  /* 当前正用着某个预设且参数没改 → 这个按钮变成「重命名」 */
+  function openRenamePreset() {
+    if (!state.preset) return;
+    state.dlgMode = 'rename';
+    if (el.dlgTitle) el.dlgTitle.textContent = '重命名预设';
+    if (el.pOk) el.pOk.textContent = '重命名';
+    el.pName.value = state.preset;
+    showDlg(el.dlgSave, true);
+    try { window.focus(); el.pName.focus(); el.pName.select(); } catch (e) {}
+  }
+
+  function renamePreset(name) {
+    var old = state.preset, arr = loadPresets(), hit = -1;
+    for (var i = 0; i < arr.length; i++) if (String(arr[i].name) === old) { hit = i; break; }
+    if (hit < 0) { savePresetNamed(name); return; }
+    for (var j = 0; j < arr.length; j++) {
+      if (j !== hit && String(arr[j].name) === name) { toast('已经有同名预设「' + name + '」'); return; }
+    }
+    arr[hit].name = name;
+    storePresets(arr);
+    markPreset(name);
+    renderPresets();
+    showDlg(el.dlgSave, false);
+    toast('已重命名为「' + name + '」');
+  }
+
+  function savePresetNamed(name) {
+    var arr = loadPresets();
+    var item = { name: name, angle: round(curStep(), 3), count: curCount(), uniform: !!el.uniform.checked };
+    var hit = -1;
+    for (var i = 0; i < arr.length; i++) if (String(arr[i].name) === name) hit = i;
+    if (hit >= 0) { arr[hit] = item; toast('已覆盖预设「' + name + '」'); }
+    else { arr.push(item); toast('已保存预设「' + name + '」'); }
+    storePresets(arr);
+    markPreset(name);
+    renderPresets();
+    showDlg(el.dlgSave, false);
+  }
+
+  function confirmSavePreset() {
+    var name = String(el.pName.value || '').trim();
+    if (!name) name = (state.dlgMode === 'rename') ? (state.preset || defaultPresetName()) : defaultPresetName();
+    if (state.dlgMode === 'rename') renamePreset(name); else savePresetNamed(name);
+  }
+
+  function applyPreset(p) {
+    el.uniform.checked = !!p.uniform;
+    el.count.value = String(p.count || 6);
+    el.angle.value = String(round(p.angle == null ? 30 : p.angle, 3));
+    syncUniform();
+    draw();
+    markPreset(p.name);
+    liveUpdate(true);
+    toast('已应用预设「' + p.name + '」');
+  }
+
+  function renderPresets() {
+    var box = el.pList;
+    if (!box) return;
+    var all = loadPresets();
+    var kw = String(state.filter || '').trim().toLowerCase();
+    var arr = all;
+    if (kw) {
+      arr = [];
+      for (var q = 0; q < all.length; q++) {
+        if (String(all[q].name || '').toLowerCase().indexOf(kw) >= 0) arr.push(all[q]);
+      }
+    }
+    box.innerHTML = '';
+    if (el.pCount) el.pCount.textContent = kw ? (arr.length + '/' + all.length) : String(all.length);
+    if (!arr.length) {
+      var empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = kw ? ('没有匹配「' + state.filter + '」的预设') : '还没有预设。调好角度和份数后点「保存预设」。';
+      box.appendChild(empty);
+      return;
+    }
+    for (var i = 0; i < arr.length; i++) {
+      (function (idx) {
+        var pr = arr[idx];
+        var row = document.createElement('div');
+        row.className = 'prow' + (state.preset === pr.name ? ' active' : '');
+        var nm = document.createElement('button');
+        nm.className = 'pname';
+        nm.textContent = pr.name;
+        nm.title = '应用这个预设';
+        nm.addEventListener('click', function () { applyPreset(pr); });
+        var meta = document.createElement('div'); meta.className = 'pmeta';
+        meta.textContent = (pr.uniform ? '均匀 ' : '') + (pr.count || 6) + ' 份 · ' + round(pr.angle, 3) + '°';
+        var del = document.createElement('button'); del.className = 'mini ghost'; del.textContent = '删除';
+        del.addEventListener('click', function () {
+          var a2 = loadPresets();
+          for (var k = 0; k < a2.length; k++) {
+            if (String(a2[k].name) === String(pr.name)) { a2.splice(k, 1); break; }
+          }
+          storePresets(a2);
+          if (state.preset === pr.name) markPreset(null);
+          renderPresets();
+          refreshPresetUI();
+        });
+        row.appendChild(nm); row.appendChild(meta); row.appendChild(del);
+        box.appendChild(row);
+      })(i);
+    }
+  }
+
+  /* ---------- 预设栏：从主窗口右边延出来的一块 ---------- */
+  var DRAWER_W = 300;
+
+  function panelWidth() {
+    try { return (document.documentElement && document.documentElement.clientWidth) || 0; } catch (e) { return 0; }
+  }
+
+  function isDrawerOpen() { return document.body.classList.contains('drawer-open'); }
+
+  /* 宿主要是支持 resizeContent，就把面板往右撑开一块；不支持就退回单栏视图 */
+  function resizePanel(w) {
+    try {
+      var api = window.__adobe_cep__;
+      if (!api || typeof api.resizeContent !== 'function') return false;
+      var h = 0;
+      try { h = document.documentElement.clientHeight || 0; } catch (e2) {}
+      api.resizeContent(Math.round(w), Math.round(h));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function toggleDrawer(force) {
+    var on = (force == null) ? !isDrawerOpen() : !!force;
+    document.body.classList[on ? 'add' : 'remove']('drawer-open');
+    if (on) {
+      renderPresets();
+      var w = panelWidth();
+      if (w && w < 620) {
+        document.body.classList.add('resizing');
+        if (resizePanel(w + DRAWER_W)) state.grew = w + DRAWER_W;
+        setTimeout(function () {
+          document.body.classList.remove('resizing');
+          if (state.d) draw();
+        }, 240);
+      }
+      return;
+    }
+    if (state.grew) {
+      var w2 = panelWidth();
+      /* 只有宽度还是我们撑出来的那个值才收回，用户手动拖过就不动它 */
+      if (w2 && Math.abs(w2 - state.grew) < 60) {
+        document.body.classList.add('resizing');
+        resizePanel(w2 - DRAWER_W);
+        setTimeout(function () {
+          document.body.classList.remove('resizing');
+          if (state.d) draw();
+        }, 240);
+      }
+      state.grew = 0;
+    }
+  }
+
+  /* 均匀分布：勾上时角度=360/N（仍可手改，改了就取消勾选） */
+  function syncUniform() {
+    if (el.uniform.checked) el.angle.value = String(round(360 / curCount()));
+    el.angle.disabled = el.uniform.checked;
+    el.uniformTip.textContent = el.uniform.checked
+      ? ('自动 ' + round(360 / curCount()) + '°')
+      : '';
+    refreshPresetUI();
+  }
+
   /* ---------- 启动 ---------- */
+  /* ---------------- 更新 ----------------
+     走 js/update.js：查 version.json → 比版本 → 下载 zip → 校验 sha256 → 覆盖自身。
+     没有 node 集成时只提示，不报错。 */
+  var Upd = (typeof window !== 'undefined' && window.BRUpdate) || null;
+  var pendingMeta = null;
+
+  function paintVersion() {
+    var v = document.getElementById('ver');
+    if (v) v.textContent = 'v' + APP_VERSION;
+  }
+
+  function updMsg(text, cls) {
+    var e = document.getElementById('updMsg');
+    if (!e) return;
+    e.textContent = text || '';
+    e.className = 'upd-msg' + (cls ? ' ' + cls : '');
+  }
+
+  function updBtn(text) {
+    var b = document.getElementById('btn-upd');
+    if (b) b.textContent = text;
+  }
+
+  function doCheck(silent) {
+    if (!Upd || !Upd.NODE) {
+      if (!silent) updMsg('需要重启 Illustrator 才能联网检查', 'warn');
+      return;
+    }
+    if (!silent) updMsg('检查中…');
+    Upd.check(APP_VERSION, function (err, meta, hasNew) {
+      if (err) {
+        if (!silent) updMsg('检查失败：' + (err.message || err), 'warn');
+        return;
+      }
+      if (!hasNew) {
+        pendingMeta = null;
+        updBtn('检查更新');
+        if (!silent) updMsg('已是最新版本 v' + APP_VERSION, 'ok');
+        return;
+      }
+      pendingMeta = meta;
+      updBtn('更新到 v' + meta.version);
+      updMsg('发现新版本 v' + meta.version + '（点按钮更新）');
+    });
+  }
+
+  function doUpdate(meta) {
+    if (!Upd || !Upd.NODE) { updMsg('需要重启 Illustrator 才能联网更新', 'warn'); return; }
+    var self = normPath(sysPath('extension'));
+    if (!self) { updMsg('定位不到扩展目录，更新中止', 'warn'); return; }
+
+    if (typeof clearLive === 'function') clearLive();
+    updBtn('下载中…');
+    updMsg('下载中 0%');
+
+    Upd.updateNow(meta, self, {
+      onProgress: function (got, total) {
+        var pct = total ? Math.round(got / total * 100) : 0;
+        updMsg('下载中 ' + pct + '%');
+      },
+      onStage: function (stage) {
+        if (stage === 'extract') updMsg('解压中…');
+        else if (stage === 'install') updMsg('安装中…');
+        else if (stage === 'verify') updMsg('校验中…');
+      }
+    }, function (err) {
+      if (err) {
+        updBtn('重试更新');
+        updMsg('更新失败：' + (err.message || err), 'warn');
+        return;
+      }
+      updBtn('已更新');
+      updMsg('已更新到 v' + meta.version + '，关闭并重开面板（或重启 AI）生效', 'ok');
+      pendingMeta = null;
+    });
+  }
+
+  function initUpdate() {
+    paintVersion();
+    var btn = document.getElementById('btn-upd');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      if (pendingMeta) doUpdate(pendingMeta);
+      else doCheck(false);
+    });
+    if (Upd && Upd.NODE) setTimeout(function () { doCheck(true); }, 1500);
+  }
+
   function init() {
     el.hint = document.getElementById('hint');
-    el.info = document.getElementById('info');
     el.mode = document.getElementById('pivotMode');
     el.count = document.getElementById('count');
     el.angle = document.getElementById('angle');
     el.uniform = document.getElementById('uniform');
     el.uniformTip = document.getElementById('uniformTip');
-    el.live = document.getElementById('live');
     el.apply = document.getElementById('btn-apply');
     el.apply.disabled = true;   /* 未读取选区前不可应用 */
     el.toast = document.getElementById('toast');
+    el.zoom = document.getElementById('zoom');
+    el.dlgSave = document.getElementById('dlgSave');
+    el.pName = document.getElementById('pName');
+    el.dlgTitle = document.getElementById('dlgTitle');
+    el.pOk = document.getElementById('pOk');
+    el.pList = document.getElementById('pList');
+    el.presets = document.getElementById('btn-presets');
+    el.save = document.getElementById('btn-save');
+    el.pCount = document.getElementById('pCount');
+    el.dClose = document.getElementById('dClose');
+    el.pFilter = document.getElementById('pFilter');
     cv = document.getElementById('cv');
     ctx = cv.getContext('2d');
+
+    initUpdate();
 
     if (!cep) {
       hint('请在 Illustrator 中打开此面板');
@@ -553,40 +1006,106 @@
     window.addEventListener('beforeunload', clearOnExit);
     window.addEventListener('unload', clearOnExit);
 
-    cv.addEventListener('click', onCanvasClick);
-    cv.addEventListener('mousemove', onCanvasMove);
-    cv.addEventListener('mouseleave', onCanvasLeave);
+    cv.addEventListener('mousedown', onMouseDown);
+    cv.addEventListener('mousemove', onMouseMove);
+    cv.addEventListener('mouseleave', onMouseLeave);
+    cv.addEventListener('wheel', onWheel, { passive: false });
+    cv.addEventListener('dblclick', onDblClick);
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    var rzTimer = 0;
+    window.addEventListener('blur', resetSpace);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) resetSpace();
+    });
+    window.addEventListener('resize', function () {
+      clearTimeout(rzTimer);
+      rzTimer = setTimeout(function () { if (state.d) draw(); }, 60);
+    });
 
-    el.angle.addEventListener('input', function () { draw(); info(); });   /* 只画面板，不碰 AI */
-    el.count.addEventListener('input', function () {
-      if (el.uniform.checked) el.angle.value = String(round(360 / curCount()));  /* 均匀时角度跟着份数走 */
-      draw(); info();
+    function onNumInput(inp, ev) {
+      if ((ev && ev.isComposing) || state.composing) return;   /* 输入法组字中，别动 value */
+      var v = normNum(inp.value);
+      if (v !== inp.value) inp.value = v;
+      if (inp === el.count && el.uniform.checked) el.angle.value = String(round(360 / curCount()));
+      draw();                                  /* 只画面板，不碰 AI */
+    }
+    el.angle.addEventListener('input', function (ev) { onNumInput(el.angle, ev); });
+    el.count.addEventListener('input', function (ev) { onNumInput(el.count, ev); });
+    /* 输入法会把数字当组字吞掉：另开一条不依赖 input 事件的通路 */
+    [el.angle, el.count].forEach(function (inp) {
+      inp.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        var step = (inp === el.angle) ? (e.shiftKey ? 15 : 1) : 1;
+        var cur = parseFloat(normNum(inp.value));
+        if (!isFinite(cur)) cur = 0;
+        var ng = Math.round((cur + (e.deltaY < 0 ? step : -step)) * 1000) / 1000;
+        if (inp === el.count && ng < 1) ng = 1;
+        inp.value = String(ng);
+        draw(); refreshPresetUI(); liveLater();
+      }, { passive: false });
+      inp.addEventListener('focus', function () {
+        state.composing = false;
+        try { inp.select(); } catch (eF) {}
+      });
+      inp.addEventListener('blur', function () { state.composing = false; });
+      inp.addEventListener('keydown', function (e) {
+        if (state.composing || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+        var k = e.key;
+        if (e.code && /^Numpad[0-9]$/.test(e.code)) k = e.code.charAt(5);
+        var allowExtra = (inp === el.angle && (k === '.' || k === '-'));
+        if (!/^[0-9]$/.test(k) && !allowExtra) return;
+        e.preventDefault();
+        var v = inp.value, a = inp.selectionStart, b = inp.selectionEnd;
+        if (typeof a !== 'number') { a = v.length; b = v.length; }
+        inp.value = v.slice(0, a) + k + v.slice(b);
+        var pos = a + 1;
+        try { inp.setSelectionRange(pos, pos); } catch (eS) {}
+        draw(); refreshPresetUI(); liveLater();
+      });
+    });
+    [el.angle, el.count, el.pName].forEach(function (t) {
+      if (!t) return;
+      t.addEventListener('compositionstart', function () { state.composing = true; });
+      t.addEventListener('compositionend', function () { state.composing = false; });
     });
     [el.angle, el.count].forEach(function (inp) {
-      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); });  /* 回车=提交 */
+      inp.addEventListener('keydown', function (e) {
+        if (state.composing || e.isComposing) return;      /* 输入法组字中的回车是在选词 */
+        if (e.key === 'Enter') inp.blur();
+      });  /* 回车=提交 */
     });
-    el.angle.addEventListener('change', function () { draw(); info(); liveUpdate(true); });  /* 回车/失焦才发预览 */
-    el.count.addEventListener('change', function () { draw(); info(); liveUpdate(true); });
+    el.angle.addEventListener('change', function () { draw(); refreshPresetUI(); liveUpdate(true); });  /* 回车/失焦才发预览 */
+    el.count.addEventListener('change', function () { draw(); refreshPresetUI(); liveUpdate(true); });
     el.uniform.addEventListener('change', function () {
-      if (el.uniform.checked) { el.angle.value = String(round(360 / curCount())); }
-      el.angle.disabled = el.uniform.checked;
-      el.uniformTip.textContent = el.uniform.checked
-        ? ('自动 ' + round(360 / curCount()) + '°')
-        : '';
+      syncUniform();
       draw();
-      info();
       liveUpdate();
     });
 
 
     document.getElementById('btn-refresh').addEventListener('click', refresh);
-    document.getElementById('btn-reset').addEventListener('click', function () {
-      if (!state.d) return;
-      state.pivot = centerOf(state.d);
-      state.pivotFree = false;
-      pivotLabel();
-      draw();
-      liveUpdate();
+    el.save.addEventListener('click', function () {
+      if (state.preset && !isDirty()) openRenamePreset(); else openSavePreset();
+    });
+    el.presets.addEventListener('click', function () { toggleDrawer(); });
+    el.dClose.addEventListener('click', function () { toggleDrawer(false); });
+    el.pFilter.addEventListener('input', function () {
+      state.filter = String(el.pFilter.value || '');
+      renderPresets();
+    });
+    el.pFilter.addEventListener('keydown', function (e) { if (e.key === 'Escape') el.pFilter.blur(); });
+    document.getElementById('pCancel').addEventListener('click', function () { showDlg(el.dlgSave, false); });
+    document.getElementById('pOk').addEventListener('click', confirmSavePreset);
+    el.pName.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (state.composing || e.isComposing) return;         /* 组字中不提交 */
+      if (e.key === 'Enter') confirmSavePreset();
+      else if (e.key === 'Escape') showDlg(el.dlgSave, false);
+    });
+    el.dlgSave.addEventListener('mousedown', function (e) {
+      if (e.target === el.dlgSave) showDlg(el.dlgSave, false);   /* 点遮罩关闭 */
     });
     document.getElementById('btn-center').addEventListener('click', function () {
       if (!state.d) return;
@@ -596,12 +1115,9 @@
       draw();
       liveUpdate();
     });
-    el.live.addEventListener('change', function () {
-      if (el.live.checked) { liveUpdate(true); }
-      else { clearLive(); draw(); }
-    });
     el.apply.addEventListener('click', apply);
 
+    refreshPresetUI();
     if (!EXT) { hint('定位不到扩展目录，无法加载宿主脚本'); return; }
     var host = EXT.replace(/\\/g, '/') + '/jsx/host.jsx';
     evalJs('$.evalFile(' + JSON.stringify(host) + ')', function () {
