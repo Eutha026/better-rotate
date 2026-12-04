@@ -8,7 +8,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const fixtureFile = path.join(__dirname, process.env.FIXTURE || '_geom.json');
-const geom = fs.readFileSync(fixtureFile, 'utf8').trim();
+let geom = fs.readFileSync(fixtureFile, 'utf8').trim();
 
 const calls = [];
 const fullCalls = [];
@@ -218,6 +218,29 @@ function panCanvas(x0, y0, x1, y1) {
   await sleep(150);
   check('点锚点后也发出了 BR_live', calls.slice(before).some(c => c === 'BR_live'), calls.slice(before).join(',') || '(无调用)');
   check('点锚点后徽章显示吸附', String(el('pivotMode').textContent).indexOf('吸附') >= 0, el('pivotMode').textContent);
+
+  console.log('[6c] 选区变了之后刷新：圆心不能擅自跳回对象中心');
+  {
+    const before2 = JSON.parse(geom);
+    const a0 = before2.anchors[0];
+    const p = anchorClientPos(a0, before2);
+    clickCanvas(p.clientX, p.clientY, false);
+    await sleep(120);
+    const shifted = JSON.parse(geom);
+    shifted.l += 300; shifted.r += 300;
+    shifted.anchors = shifted.anchors.map(q => [q[0] + 300, q[1]]);
+    geom = JSON.stringify(shifted);
+    before = fullCalls.length;
+    el('btn-refresh').fire('click');
+    await sleep(200);
+    const live = fullCalls.slice(before).filter(c => /^BR_live\(/.test(c)).pop();
+    check('刷新后仍然发出了 BR_live', !!live, fullCalls.slice(before).join(','));
+    const m = live ? /BR_live\([^,]+,[^,]+,\s*(-?[\d.]+),\s*(-?[\d.]+)\)/.exec(live) : null;
+    const newCenterX = (shifted.l + shifted.r) / 2;
+    check('圆心没有被搬到新的对象中心', m && Math.abs(Number(m[1]) - newCenterX) > 1, live);
+    check('圆心保持在原来的绝对位置', m && Math.abs(Number(m[1]) - a0[0]) < 0.5, live + ' / anchor ' + a0[0]);
+    check('提示说明了圆心没动', String(el('hint').textContent).indexOf('圆心仍在原来的位置') >= 0, el('hint').textContent);
+  }
 
   console.log('[6b] 不按空格的拖动 = 误拖，不动圆心；空格+拖动 = 平移');
   before = calls.length;

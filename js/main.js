@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.9';
+  var APP_VERSION = '1.0.12';
 
   var cep = window.__adobe_cep__ || null;
 
@@ -275,6 +275,28 @@
     return best;
   }
 
+  /* 选区变了以后，尽量把圆心留在"有意义的点"上：先看锚点/磁吸点，再退化为原地不动 */
+  function resnapPivot(d, p) {
+    if (!d || !p) return null;
+    var k = pxScale();
+    var tol = 12 / (k || 1);           /* 12 个屏幕像素折算成文档单位 */
+    var best = null, bestDist = tol;
+    var i, q, dx, dy, dist;
+    var mags = magnetPoints(d);
+    for (i = 0; i < mags.length; i++) {
+      dx = mags[i][0] - p.x; dy = mags[i][1] - p.y;
+      dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist <= bestDist) { bestDist = dist; best = { x: mags[i][0], y: mags[i][1], kind: 'mag' }; }
+    }
+    var aa = d.anchors || [];
+    for (i = 0; i < aa.length; i++) {
+      dx = aa[i][0] - p.x; dy = aa[i][1] - p.y;
+      dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist <= bestDist) { bestDist = dist; best = { x: aa[i][0], y: aa[i][1], kind: 'anchor' }; }
+    }
+    return best;
+  }
+
   /* ---------- 绘制 ---------- */
   function draw() {
     if (!cv) return;
@@ -402,6 +424,7 @@
   }
 
   function useVector(g) {
+    var notice = '';
     var W = Math.max(0.001, g.r - g.l), H = Math.max(0.001, g.t - g.b);
     state.mode = 'v';
     state.img = null;
@@ -415,12 +438,23 @@
     };
     fitView();                    /* 每次重新读取都回到"适应窗口" */
     el.apply.disabled = false;
-    if (!state.pivot || !inside(state.d, state.pivot)) {
+    if (!state.pivot) {
       state.pivot = centerOf(state.d);
       state.pivotFree = false;
+    } else if (!inside(state.d, state.pivot)) {
+      /* 选区变了：不要擅自把圆心搬回对象中心——先试着吸附到最近的可吸附点，
+         吸不上就保持原来的绝对坐标（绕一个固定点旋转本身是合法用法）。 */
+      var snap = resnapPivot(state.d, state.pivot);
+      if (snap) {
+        state.pivot = { x: snap.x, y: snap.y };
+        state.pivotFree = false;
+        notice = '选区变了，圆心已跟随到最近的' + (snap.kind === 'mag' ? '对象关键点' : '锚点');
+      } else {
+        notice = '选区变了，圆心仍在原来的位置；要回到对象中心请点「居中」';
+      }
     }
     syncCanvas();
-    hint('');
+    hint(notice);
     draw();
     pivotLabel();
     liveUpdate(true);
@@ -590,6 +624,15 @@
 
   function onDblClick() { if (!state.d) return; fitView(); draw(); }
 
+  var hintTimer = null;
+  function pivotHint(kind) {
+    var p = state.pivot;
+    if (!p) return;
+    if (hintTimer) clearTimeout(hintTimer);
+    hint('圆心 ' + p.x.toFixed(3) + ', ' + p.y.toFixed(3) + ' · ' + kind);
+    hintTimer = setTimeout(function () { hintTimer = null; hint(''); }, 4000);
+  }
+
   function pickPivot(pos, alt) {
     var d = state.d;
     if (!d) { toast('先选中对象，再点「刷新选区」'); return; }
@@ -598,11 +641,13 @@
       state.pivot = { x: snap.x, y: snap.y };
       state.pivotFree = false;
       state.snapAt = Date.now();
-      toast((snap.kind === 'mag' ? '已吸附到对象' : '已吸附到锚点 ') + ' ' + round(snap.x) + ', ' + round(snap.y));
+      toast((snap.kind === 'mag' ? '已吸附到对象关键点 ' : '已吸附到锚点 ') + snap.x.toFixed(3) + ', ' + snap.y.toFixed(3));
+      pivotHint(snap.kind === 'mag' ? '吸附到对象关键点' : '吸附到锚点');
     } else {
       state.pivot = pxToDoc(pos.u, pos.v);
       state.pivotFree = true;
     }
+    if (!snap) pivotHint('自由取点');
     state.hover = -1;
     state.hoverMag = -1;
     cv.style.cursor = baseCursor();
@@ -1189,6 +1234,7 @@
       state.pivotFree = false;
       pivotLabel();
       draw();
+      pivotHint('对象中心');
       liveUpdate();
     });
     el.apply.addEventListener('click', apply);

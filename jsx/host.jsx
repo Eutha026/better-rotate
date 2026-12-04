@@ -285,8 +285,8 @@ function BR_hexColor(c) {
     } catch (e) { return null; }
 }
 
-function BR_n1(v) {
-    var x = Math.round(v * 10) / 10;
+function BR_n3(v) {
+    var x = Math.round(v * 1000) / 1000;
     if (!isFinite(x)) x = 0;
     return '' + x;
 }
@@ -306,11 +306,11 @@ function BR_geom(targetW) {
         var out = [];
 
         function pushAnchor(x, y) {
-            var key = (Math.round(x)) + ',' + (Math.round(y));
+            var key = BR_n3(x) + ',' + BR_n3(y);
             if (seen[key]) return;
             if (anchors.length >= 400) return;
             seen[key] = 1;
-            anchors.push('[' + BR_n1(x) + ',' + BR_n1(y) + ']');
+            anchors.push('[' + BR_n3(x) + ',' + BR_n3(y) + ']');
         }
 
         function colorsOf(it) {
@@ -343,9 +343,9 @@ function BR_geom(targetW) {
             var arr = [];
             for (var i = 0; i < pp.length; i++) {
                 var a = pp[i].anchor, l = pp[i].leftDirection, r = pp[i].rightDirection;
-                arr.push('[' + BR_n1(a[0]) + ',' + BR_n1(a[1]) + ',' +
-                    BR_n1(l[0]) + ',' + BR_n1(l[1]) + ',' +
-                    BR_n1(r[0]) + ',' + BR_n1(r[1]) + ']');
+                arr.push('[' + BR_n3(a[0]) + ',' + BR_n3(a[1]) + ',' +
+                    BR_n3(l[0]) + ',' + BR_n3(l[1]) + ',' +
+                    BR_n3(r[0]) + ',' + BR_n3(r[1]) + ']');
                 pushAnchor(a[0], a[1]);
             }
             totalPts += pp.length;
@@ -359,9 +359,9 @@ function BR_geom(targetW) {
             if (sub.length === 0) return;
             nObj++;
             out.push('{"k":"p","f":' + (c.f ? BR_js(c.f) : 'null') +
-                ',"o":' + BR_n1(pi.opacity == null ? 100 : pi.opacity) +
+                ',"o":' + BR_n3(pi.opacity == null ? 100 : pi.opacity) +
                 ',"s":' + (c.s ? BR_js(c.s) : 'null') +
-                ',"w":' + BR_n1(c.w) +
+                ',"w":' + BR_n3(c.w) +
                 ',"sub":[' + sub.join(',') + ']}');
         }
 
@@ -385,9 +385,9 @@ function BR_geom(targetW) {
                 if (subs.length) {
                     nObj++;
                     out.push('{"k":"p","f":' + (c.f ? BR_js(c.f) : 'null') +
-                        ',"o":' + BR_n1(it.opacity == null ? 100 : it.opacity) +
+                        ',"o":' + BR_n3(it.opacity == null ? 100 : it.opacity) +
                         ',"s":' + (c.s ? BR_js(c.s) : 'null') +
-                        ',"w":' + BR_n1(c.w) + ',"e":1,"sub":[' + subs.join(',') + ']}');
+                        ',"w":' + BR_n3(c.w) + ',"e":1,"sub":[' + subs.join(',') + ']}');
                 }
                 return;
             }
@@ -398,8 +398,8 @@ function BR_geom(targetW) {
             try { bb = it.visibleBounds; } catch (eB) {}
             if (!bb) return;
             nObj++;
-            out.push('{"k":"b","l":' + BR_n1(bb[0]) + ',"t":' + BR_n1(bb[1]) +
-                ',"r":' + BR_n1(bb[2]) + ',"b":' + BR_n1(bb[3]) + '}');
+            out.push('{"k":"b","l":' + BR_n3(bb[0]) + ',"t":' + BR_n3(bb[1]) +
+                ',"r":' + BR_n3(bb[2]) + ',"b":' + BR_n3(bb[3]) + '}');
             pushAnchor(bb[0], bb[1]); pushAnchor(bb[2], bb[1]);
             pushAnchor(bb[0], bb[3]); pushAnchor(bb[2], bb[3]);
             pushAnchor((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2);
@@ -413,9 +413,9 @@ function BR_geom(targetW) {
         if (totalPts > 6000 || out.length === 0) raster = 1;
 
         var pj = '{"ok":1,"mode":"v","n":' + nObj +
-            ',"l":' + BR_n1(b[0]) + ',"t":' + BR_n1(b[1]) +
-            ',"r":' + BR_n1(b[2]) + ',"b":' + BR_n1(b[3]) +
-            ',"w":' + BR_n1(b[2] - b[0]) + ',"h":' + BR_n1(b[1] - b[3]) +
+            ',"l":' + BR_n3(b[0]) + ',"t":' + BR_n3(b[1]) +
+            ',"r":' + BR_n3(b[2]) + ',"b":' + BR_n3(b[3]) +
+            ',"w":' + BR_n3(b[2] - b[0]) + ',"h":' + BR_n3(b[1] - b[3]) +
             ',"raster":' + raster +
             ',"box":' + boxCount +
             ',"pts":' + totalPts +
