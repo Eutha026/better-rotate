@@ -35,7 +35,7 @@ function BR_union(acc, b) {
 function BR_boundsOf(items) {
     var acc = null;
     for (var i = 0; i < items.length; i++) {
-        try { acc = BR_union(acc, items[i].visibleBounds); } catch (e) {}
+        try { acc = BR_union(acc, items[i].geometricBounds || items[i].visibleBounds); } catch (e) {}
     }
     return acc;
 }
@@ -49,7 +49,7 @@ function BR_pushPt(out, x, y, seen) {
 
 function BR_packBounds(it, out, max, seen) {
     try {
-        var vb = it.visibleBounds;
+        var vb = it.geometricBounds || it.visibleBounds;
         BR_pushPt(out, vb[0], vb[1], seen);
         BR_pushPt(out, vb[2], vb[3], seen);
         BR_pushPt(out, vb[0], vb[3], seen);
@@ -69,6 +69,10 @@ function BR_collectPts(items, out, max, seen) {
                 for (var j = 0; j < pts.length && out.length < max; j++) {
                     BR_pushPt(out, pts[j].anchor[0], pts[j].anchor[1], seen);
                 }
+            } else if (t === 'GroupItem') {
+                var kids = it.pageItems;
+                BR_collectPts(kids, out, max, seen);
+                if (out.length === 0) BR_packBounds(it, out, max, seen);
             } else if (t === 'CompoundPathItem') {
                 var subs = it.pathItems;
                 for (var k = 0; k < subs.length && out.length < max; k++) {
