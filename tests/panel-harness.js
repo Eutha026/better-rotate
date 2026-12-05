@@ -80,6 +80,7 @@ global.window = {
       if (/evalFile/.test(code)) out = 'ok';
       else if (/^BR_geom/.test(code)) out = geom;
       else if (/^BR_clearPreview/.test(code)) out = 'OK';
+      else if (/^BR_axisReport/.test(code)) out = global.__AXIS_REPLY || 'NO';
       else if (/^BR_liveApply|^BR_apply|^BR_live/.test(code)) out = 'OK 2';
       else if (/^typeof prompt$/.test(code)) out = 'function';
       else if (/^prompt\(/.test(code)) {

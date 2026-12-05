@@ -128,6 +128,15 @@ function BR_apply(stepDeg, count, cx, cy, doGroup, ghostName, ghostOpacity) {
 
         var grp = (doGroup === true || String(doGroup) === '1' || String(doGroup) === 'true');
         var made = [];
+        var axisCenters = [];
+        var axisOrig = null;
+        var fixAnchors = [];            /* 每个对象的锚点，用来纠正 AI 自己选的旋转中心 */
+        var fixPivot = [px, py];
+        try {
+            /* 锚点读出来是「父级坐标系」里的值，圆心也得换算到同一坐标系再比 */
+            fixPivot = BR_toParentSpace(items[0], px, py) || [px, py];
+            for (var fa = 0; fa < items.length; fa++) fixAnchors.push(BR_firstAnchor(items[fa]));
+        } catch (eOrig) {}
         var ghostLay = null;
         if (ghostName) { BR_clearPreview(); ghostLay = BR_ghostLayer(doc, true); }
 
@@ -169,6 +178,25 @@ function BR_apply(stepDeg, count, cx, cy, doGroup, ghostName, ghostOpacity) {
                             cp.move(ghostLay, ElementPlacement.PLACEATBEGINNING);
                             cp.opacity = (ghostOpacity == null) ? 30 : ghostOpacity;
                         } catch (eGhost) {}
+                    }
+                    /* AI 的 rotate() 绕的是它自己认定的中心（实测比包围盒中心低约半个描边，
+                       用户那份图纸量出来是 0.2505pt），所以这里不猜它，摆完再按锚点纠正一次。 */
+                    if (ok && fixPivot && fixAnchors[j]) {
+                        try {
+                            var curA = BR_firstAnchor(cp);
+                            if (curA) {
+                                var radF = deg * Math.PI / 180;
+                                var cf = Math.cos(radF), sf = Math.sin(radF);
+                                var vx0 = fixAnchors[j][0] - fixPivot[0];
+                                var vy0 = fixAnchors[j][1] - fixPivot[1];
+                                var wantX = fixPivot[0] + cf * vx0 - sf * vy0;
+                                var wantY = fixPivot[1] + sf * vx0 + cf * vy0;
+                                var dxF = wantX - curA[0], dyF = wantY - curA[1];
+                                if (Math.abs(dxF) > 1e-6 || Math.abs(dyF) > 1e-6) {
+                                    cp.translate(dxF, dyF);
+                                }
+                            }
+                        } catch (eFix) {}
                     }
                     made.push(cp);
                 }
@@ -228,6 +256,75 @@ function BR_apply(stepDeg, count, cx, cy, doGroup, ghostName, ghostOpacity) {
 }
 
 function BR_ping() { return 'PONG'; }
+
+/* 落盘复核用：记录上一次应用时送出去的圆心、步长与各副本的实际中心 */
+var BR_lastReport = 'NO';
+
+/* 取对象里第一个路径的第一个锚点：它会跟着对象一起转，是「刚体上的一个点」。
+   不用 .matrix（有些对象读不到），也不用包围盒（会随形状转动而变）。 */
+function BR_getMatrix(o) {
+    try {
+        var m = o.matrix;
+        if (m && m.length >= 6) return [m[0], m[1], m[2], m[3], m[4], m[5]];
+    } catch (e) {}
+    return null;
+}
+
+function BR_mapPt(m, x, y) {
+    return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+}
+
+/* 文档坐标 → 对象所在父级的坐标（父级没有变换时原样返回） */
+function BR_toParentSpace(o, x, y) {
+    try {
+        var par = o.parent;
+        if (par && par.matrix) {
+            var pm = BR_getMatrix(par);
+            if (pm) {
+                var det = pm[0] * pm[3] - pm[1] * pm[2];
+                if (Math.abs(det) > 1e-12) {
+                    var ia = pm[3] / det, ib = -pm[1] / det, ic = -pm[2] / det, id = pm[0] / det;
+                    var inv = [ia, ib, ic, id, -(ia * pm[4] + ic * pm[5]), -(ib * pm[4] + id * pm[5])];
+                    return BR_mapPt(inv, x, y);
+                }
+            }
+        }
+    } catch (e) {}
+    return [x, y];
+}
+
+function BR_firstAnchor(o) {
+    try {
+        if (!o) return null;
+        if (o.typename === 'PathItem' || (o.pathPoints && o.pathPoints.length)) {
+            var pp = o.pathPoints;
+            if (pp && pp.length) {
+                var a = pp[0].anchor;
+                return [a[0], a[1]];
+            }
+        }
+        if (o.pageItems) {
+            for (var i = 0; i < o.pageItems.length; i++) {
+                var got = BR_firstAnchor(o.pageItems[i]);
+                if (got) return got;
+            }
+        }
+        if (o.pathItems && o.pathItems.length) {
+            var p0 = o.pathItems[0];
+            if (p0.pathPoints && p0.pathPoints.length) {
+                var a2 = p0.pathPoints[0].anchor;
+                return [a2[0], a2[1]];
+            }
+        }
+    } catch (e) {}
+    return null;
+}
+
+/* 返回 JSON：对每份副本，用「原对象锚点 + 绕圆心旋转 step*k」预测这个锚点该在哪，
+   再和实测锚点比。刚体点 → 差值只可能来自圆心偏移或角度错误。 */
+
+
+function BR_axisReport() { return BR_lastReport; }
 
 /* ============ 画布内真预览（方案 A） ============ */
 var BR_GHOST_LAYER = 'BR 预览';

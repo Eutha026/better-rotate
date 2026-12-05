@@ -234,3 +234,12 @@ body{overflow-y:auto;}
 .row .grow{flex:1 1 auto;}
 .row .chk{white-space:nowrap;}
 #pivotMode{display:none;}
+
+/* 关键点开关（默认关）：26x14 小滑块，配色沿用面板 */
+label.tog{display:flex; align-items:center; gap:6px; width:auto !important; color:var(--fg2); cursor:pointer; user-select:none;}
+label.tog input{display:none;}
+label.tog i{width:26px; height:14px; border-radius:7px; background:#3a3a3a; border:1px solid #4a4a4a; position:relative; display:block;}
+label.tog i::after{content:''; position:absolute; left:1px; top:1px; width:10px; height:10px; border-radius:50%; background:#9a9a9a;}
+label.tog input:checked + i{background:#2d5fa8; border-color:#3f7bd0;}
+label.tog input:checked + i::after{left:13px; background:#dce9ff;}
+label.tog input:checked ~ span{color:var(--fg);}

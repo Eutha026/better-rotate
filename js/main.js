@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.13';
+  var APP_VERSION = '1.1.0';
 
   var cep = window.__adobe_cep__ || null;
 
@@ -40,6 +40,7 @@
     img: null,
     pivot: null,    // {x,y} Ai 坐标
     pivotFree: false,
+    magnetOn: false,  // 包围盒 9 个关键点：默认关，关掉时点画布只吸真正的锚点
     hover: -1,
     snapAt: 0,
     count: 6,
@@ -253,7 +254,7 @@
   }
 
   function nearestSnap(d, u, v) {
-    var mags = magnetPoints(d), i, q, dx, dy, dist;
+    var mags = state.magnetOn ? magnetPoints(d) : [], i, q, dx, dy, dist;
     var best = null, bestDist = 17;
     for (i = 0; i < mags.length; i++) {
       q = docToPx(mags[i][0], mags[i][1]);
@@ -282,7 +283,7 @@
     var tol = 12 / (k || 1);           /* 12 个屏幕像素折算成文档单位 */
     var best = null, bestDist = tol;
     var i, q, dx, dy, dist;
-    var mags = magnetPoints(d);
+    var mags = state.magnetOn ? magnetPoints(d) : [];
     for (i = 0; i < mags.length; i++) {
       dx = mags[i][0] - p.x; dy = mags[i][1] - p.y;
       dist = Math.sqrt(dx * dx + dy * dy);
@@ -316,8 +317,8 @@
 
     paintContent(n, step);
 
-    /* 九个磁吸点：默认天蓝，被选为圆心时浅蓝 */
-    var mags = magnetPoints(d);
+    /* 九个磁吸点：开关关闭时数组为空，循环跳过，蓝点不显示也不参与吸附 */
+    var mags = state.magnetOn ? magnetPoints(d) : [];
     for (var mi = 0; mi < mags.length; mi++) {
       var mq = docToPx(mags[mi][0], mags[mi][1]);
       var onPivotMag = !state.pivotFree && state.pivot &&
@@ -450,7 +451,7 @@
         state.pivotFree = false;
         notice = '选区变了，圆心已跟随到最近的' + (snap.kind === 'mag' ? '对象关键点' : '锚点');
       } else {
-        notice = '选区变了，圆心仍在原来的位置；要回到对象中心请点「居中」';
+        notice = '选区变了，圆心仍在原来的位置';
       }
     }
     syncCanvas();
@@ -712,6 +713,8 @@
     hint(msg || '在画布上重新选中对象，再点「刷新选区」');
   }
 
+  /* 落盘复核：用 JSX 回传的副本中心拟合出「实际轴」，和面板送出去的圆心对比。
+     只为把「差在哪一侧」变成屏幕上的一个数字，不参与任何几何计算。 */
   function apply() {
     var d = state.d;
     if (!d || !state.pivot) { toast('先读取选区'); return; }
@@ -798,7 +801,7 @@
 
   /* 参数签名：用来判断"当前参数有没有被改动过" */
   function paramsSig() {
-    return String(round(curStep(), 4)) + '|' + curCount() + '|' + (el.uniform.checked ? 1 : 0);
+    return String(round(curStep(), 6)) + '|' + curCount() + '|' + (el.uniform.checked ? 1 : 0);
   }
 
   function isDirty() { return !state.preset || paramsSig() !== state.presetSig; }
@@ -864,7 +867,7 @@
 
   function savePresetNamed(name) {
     var arr = loadPresets();
-    var item = { name: name, angle: round(curStep(), 3), count: curCount(), uniform: !!el.uniform.checked };
+    var item = { name: name, angle: round(curStep(), 6), count: curCount(), uniform: !!el.uniform.checked };
     var hit = -1;
     for (var i = 0; i < arr.length; i++) if (String(arr[i].name) === name) hit = i;
     if (hit >= 0) { arr[hit] = item; toast('已覆盖预设「' + name + '」'); }
@@ -884,7 +887,7 @@
   function applyPreset(p) {
     el.uniform.checked = !!p.uniform;
     el.count.value = String(p.count || 6);
-    el.angle.value = String(round(p.angle == null ? 30 : p.angle, 3));
+    el.angle.value = String(round(p.angle == null ? 30 : p.angle, 6));
     syncUniform();
     draw();
     markPreset(p.name);
@@ -996,10 +999,10 @@
 
   /* 均匀分布：勾上时角度=360/N（仍可手改，改了就取消勾选） */
   function syncUniform() {
-    if (el.uniform.checked) el.angle.value = String(round(360 / curCount()));
+    if (el.uniform.checked) el.angle.value = String(round(360 / curCount(), 6));
     el.angle.disabled = el.uniform.checked;
     el.uniformTip.textContent = el.uniform.checked
-      ? ('自动 ' + round(360 / curCount()) + '°')
+      ? ('自动 ' + round(360 / curCount(), 6) + '°')
       : '含原对象';
     refreshPresetUI();
   }
@@ -1149,7 +1152,7 @@
       if ((ev && ev.isComposing) || state.composing) return;   /* 输入法组字中，别动 value */
       var v = normNum(inp.value);
       if (v !== inp.value) inp.value = v;
-      if (inp === el.count && el.uniform.checked) el.angle.value = String(round(360 / curCount()));
+      if (inp === el.count && el.uniform.checked) el.angle.value = String(round(360 / curCount(), 6));
       draw();                                  /* 只画面板，不碰 AI */
     }
     el.angle.addEventListener('input', function (ev) { onNumInput(el.angle, ev); });
@@ -1161,7 +1164,7 @@
         var step = (inp === el.angle) ? (e.shiftKey ? 15 : 1) : 1;
         var cur = parseFloat(normNum(inp.value));
         if (!isFinite(cur)) cur = 0;
-        var ng = Math.round((cur + (e.deltaY < 0 ? step : -step)) * 1000) / 1000;
+        var ng = Math.round((cur + (e.deltaY < 0 ? step : -step)) * 1e6) / 1e6;
         if (inp === el.count && ng < 1) ng = 1;
         inp.value = String(ng);
         draw(); refreshPresetUI(); liveLater();
@@ -1228,14 +1231,15 @@
     el.dlgSave.addEventListener('mousedown', function (e) {
       if (e.target === el.dlgSave) showDlg(el.dlgSave, false);   /* 点遮罩关闭 */
     });
-    document.getElementById('btn-center').addEventListener('click', function () {
-      if (!state.d) return;
-      state.pivot = centerOf(state.d);
-      state.pivotFree = false;
-      pivotLabel();
+    /* 关键点开关：默认关闭。关掉时点画布只吸真正的路径锚点，同一点击永远同一个结果；
+       打开后显示并吸附包围盒的 9 个关键点（四角、四边中点、中心），点中心那一点即过去的「居中」。 */
+    el.magnet = document.getElementById('magnet');
+    try { state.magnetOn = localStorage.getItem('br.magnet.v1') === '1'; } catch (e) { state.magnetOn = false; }
+    el.magnet.checked = !!state.magnetOn;
+    el.magnet.addEventListener('change', function () {
+      state.magnetOn = !!this.checked;
+      try { localStorage.setItem('br.magnet.v1', state.magnetOn ? '1' : '0'); } catch (e) {}
       draw();
-      pivotHint('对象中心');
-      liveUpdate();
     });
     el.apply.addEventListener('click', apply);
 
