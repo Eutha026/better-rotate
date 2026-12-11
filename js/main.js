@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.1.0';
+  var APP_VERSION = '1.1.2';
 
   var cep = window.__adobe_cep__ || null;
 
@@ -705,7 +705,7 @@
       var sz = canvasSize();
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, sz.w, sz.h);
-      ctx.fillStyle = '#1b1c20';
+      ctx.fillStyle = '#1b1b1b';   // 空态与有内容时同色，不再叠冷色 tint（2026-12-11 对齐更好的螺旋）
       ctx.fillRect(0, 0, sz.w, sz.h);
     } catch (e) {}
     el.apply.disabled = true;
@@ -1175,12 +1175,19 @@
       });
       inp.addEventListener('blur', function () { state.composing = false; });
       inp.addEventListener('keydown', function (e) {
-        if (state.composing || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-        var k = e.key;
-        if (e.code && /^Numpad[0-9]$/.test(e.code)) k = e.code.charAt(5);
-        var allowExtra = (inp === el.angle && (k === '.' || k === '-'));
-        if (!/^[0-9]$/.test(k) && !allowExtra) return;
+        /* 0.5.9：不再因为「组字中」就放手 —— 中文输入法正是靠组字把数字吃掉的。
+           数字一律用物理键位 e.code 认，认出来就自己落字，输入法拿不到这个键。 */
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        var k = null;
+        var mm = /^(?:Digit|Numpad)([0-9])$/.exec(e.code || '');
+        if (mm) k = mm[1];
+        else if (e.key && /^[0-9]$/.test(e.key)) k = e.key;
+        else if (e.key && /^[\uFF10-\uFF19]$/.test(e.key)) k = String.fromCharCode(e.key.charCodeAt(0) - 0xFEE0);
+        else if (inp === el.angle && (e.key === '.' || e.key === '\uFF0E' || e.key === '\u3002')) k = '.';
+        else if (inp === el.angle && (e.key === '-' || e.key === '\uFF0D' || e.key === '\u2212')) k = '-';
+        if (k == null) return;
         e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
         var v = inp.value, a = inp.selectionStart, b = inp.selectionEnd;
         if (typeof a !== 'number') { a = v.length; b = v.length; }
         inp.value = v.slice(0, a) + k + v.slice(b);
